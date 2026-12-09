@@ -238,6 +238,19 @@ const __handleAuthState = async (user) => {
             signOut(auth).then(function () { location.reload(); });
             return;
         }
+
+        /* القفل المؤقت للنظام: الأدمن بيكمل عادي، أي دور تاني بيقف على شاشة القفل ومش بيكمل للبرنامج. */
+        try {
+            const __sl = await import('./system_lock.js?v=' + encodeURIComponent(window.__AQARI_BUILD || '1'));
+            if (__sl && typeof __sl.armSystemLock === 'function' && await __sl.armSystemLock(window.currentUserRole)) {
+                const __lkLoader = document.getElementById('initialLoader'); if (__lkLoader) __lkLoader.style.display = 'none';
+                const __lkLogin = document.getElementById('loginSection'); if (__lkLogin) { __lkLogin.classList.add('hidden'); __lkLogin.classList.remove('flex'); }
+                if (window.__aqariStep) window.__aqariStep('system-locked', 'shown');
+                return;
+            }
+        } catch (e) {
+            if (window.__aqariLog) window.__aqariLog('SYSTEM_LOCK_UNAVAILABLE', { msg: String((e && e.message) || e), step: 'system-lock' });
+        }
         import('./feature_switches.js').catch(() => {});
         import('./tech_errors.js?v=' + encodeURIComponent(window.__AQARI_BUILD || '1')).catch(() => {});
 
@@ -460,6 +473,7 @@ window.applyPermissionsToUI = () => {
         canManageCustomers: false,
         isTeamLeader: false,
         canManageSupport: false,
+        canLockSystem: false,
       canManageBoardRequests: false,
         canViewBoardRequests: false,
         canHideBuildings: false,
@@ -546,6 +560,7 @@ window.applyPermissionsToUI = () => {
             canManageCustomers: !!(p.canManageCustomers || false),
             isTeamLeader: !!(p.isTeamLeader || false),
             canManageSupport: !!(p.canManageSupport || false),
+            canLockSystem: !!(p.canLockSystem || false),
             canManageBoardRequests: !!(p.canManageBoardRequests || false),
             canViewBoardRequests: !!(p.canViewBoardRequests || false),
             canHideBuildings: !!(p.canHideBuildings || false),
@@ -1429,4 +1444,3 @@ window.handleRegisterSubmit = async (e) => {
 };
 
 window.logout = () => signOut(auth).then(() => { window.isListenersAttached = false; location.reload(); });
-
