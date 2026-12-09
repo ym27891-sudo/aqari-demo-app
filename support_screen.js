@@ -168,7 +168,8 @@ window.showSupportScreen = async (user, opts) => {
     }
     let st;
     try { st = await sl.readLock(true); }
-    catch (e) { host.innerHTML = '<div style="padding:12px;color:#b00">ما قدرتش أقرا حالة القفل. (' + esc((e && (e.code || e.message)) || 'error') + ')</div>'; return; }
+    catch (e) { st = null; }
+    if (!st) { host.innerHTML = '<div style="padding:12px;color:#b00">ما قدرتش أقرا حالة القفل دلوقتي. اقفل التبويب وافتحه تاني.</div>'; return; }
     renderLock(sl, st);
   }
 
