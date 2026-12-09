@@ -84,6 +84,8 @@ const CSS = `#supportScreen{--ink:#1e2a44;--mut:#6b6f7a;--line:#e7e2d9}
 
 window.showSupportScreen = async (user, opts) => {
   const adminMode = !!(opts && opts.admin);
+  /* زرار قفل النظام: للأدمن أو لأي دور متاخد صلاحية canLockSystem */
+  const canLockPanel = window.currentUserRole === 'admin' || !!(window.myPermissions && window.myPermissions.canLockSystem);
   user = user || auth.currentUser || { uid: window.loggedInUserDocId || '' };
   document.getElementById('initialLoader')?.style.setProperty('display', 'none');
   document.getElementById('loginSection')?.classList.add('hidden');
@@ -93,14 +95,15 @@ window.showSupportScreen = async (user, opts) => {
   box.style.cssText = 'position:fixed;inset:0;z-index:999999;background:#f6f3ee;overflow:auto;direction:rtl;font-family:Cairo,Arial,sans-serif;padding:20px';
   box.innerHTML = `<style>${CSS}</style><div class="sp-wrap">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><h2 style="font-size:21px;font-weight:800;color:#1e2a44;margin:0">لوحة تحكم الصيانة</h2><p style="color:#6b6f7a;font-size:13px;margin:4px 0 0">تشغيل وإيقاف مميزات التطبيق، ومتابعة الأخطاء الفنية. مفيش بيانات عملاء أو مالية هنا.</p></div><button id="supportOut" class="sp-btn ghost">تسجيل خروج</button></div>
-    <div class="sp-tabs"><button class="sp-tab on" data-t="feat">المميزات</button><button class="sp-tab" data-t="sub">الاشتراك والأسعار</button><button class="sp-tab" data-t="err">سجل الأخطاء</button></div>
+    <div class="sp-tabs"><button class="sp-tab on" data-t="feat">المميزات</button><button class="sp-tab" data-t="sub">الاشتراك والأسعار</button><button class="sp-tab" data-t="err">سجل الأخطاء</button>${canLockPanel ? '<button class="sp-tab" data-t="lock" title="قفل النظام مؤقتاً لكل الموظفين ما عدا الأدمن، وفتحه بنفس الزرار">قفل النظام</button>' : ''}</div>
     <div id="spFeat"><div class="sp-card" id="spFeatList" style="padding:16px;color:#6b6f7a">جاري التحميل...</div>
       <div style="display:flex;align-items:center;gap:10px;margin-top:12px"><button id="spSave" class="sp-btn" disabled>حفظ التغييرات</button><span id="spMsg" style="font-size:13px;color:#6b6f7a"></span></div>
       <p style="font-size:12px;color:#6b6f7a;margin-top:10px">المميزات بعلامة "من السيرفر" بيتم منعها فعليًا في قواعد Firebase. اللي بعلامة "من الشاشة" بتختفي من الواجهة بس. التغيير بيظهر للمستخدمين في المرة الجاية اللي يفتحوا فيها التطبيق أو فورًا لو التطبيق مفتوح.</p></div>
     <div id="spSub" style="display:none"><div class="sp-card" id="spSubBox" style="padding:16px;color:#6b6f7a">جاري التحميل...</div>
       <div style="display:flex;align-items:center;gap:10px;margin-top:12px"><button id="spSubSave" class="sp-btn">حفظ الاشتراك</button><span id="spSubMsg" style="font-size:13px;color:#6b6f7a"></span></div>
       <p style="font-size:12px;color:#6b6f7a;margin-top:10px">البيانات دي في وثيقة منفصلة بيقراها الأدمن وحساب الصيانة بس. الموظفين مش بيشوفوها ولا بيوصلها. التنبيه بيظهر للأدمن بس. بعد الانتهاء التطبيق بيفضل شغال بالكامل، ومفيش حاجة بتتقفل أو بتتمسح.</p></div>
-    <div id="spErr" style="display:none"><div class="sp-card" id="supportList" style="padding:12px">جاري التحميل...</div></div></div>`;
+    <div id="spErr" style="display:none"><div class="sp-card" id="supportList" style="padding:12px">جاري التحميل...</div></div>
+    ${canLockPanel ? '<div id="spLock" style="display:none"><div class="sp-card" id="spLockBox" style="padding:16px;color:#6b6f7a">جاري التحميل...</div></div>' : ''}</div>`;
   document.getElementById('supportOut').onclick = adminMode
     ? () => { try { box.remove(); } catch (e) {} const a = document.getElementById('appSection'); if (a) a.classList.remove('hidden'); }
     : () => signOut(auth).then(() => location.reload());
@@ -116,7 +119,7 @@ window.showSupportScreen = async (user, opts) => {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) guarded(); }); window.addEventListener('focus', guarded);
 
   // تبويبات
-  let errLoaded = false, subLoaded = false;
+  let errLoaded = false, subLoaded = false, lockLoaded = false;
   box.querySelectorAll('.sp-tab').forEach(b => b.onclick = () => {
     box.querySelectorAll('.sp-tab').forEach(x => x.classList.toggle('on', x === b));
     document.getElementById('spFeat').style.display = b.dataset.t === 'feat' ? '' : 'none';
@@ -124,6 +127,8 @@ window.showSupportScreen = async (user, opts) => {
     if (b.dataset.t === 'sub' && !subLoaded) { subLoaded = true; loadSub(); }
     document.getElementById('spErr').style.display = b.dataset.t === 'err' ? '' : 'none';
     if (b.dataset.t === 'err' && !errLoaded) { errLoaded = true; loadErrors(); }
+    const lockPane = document.getElementById('spLock'); if (lockPane) lockPane.style.display = b.dataset.t === 'lock' ? '' : 'none';
+    if (b.dataset.t === 'lock' && !lockLoaded) { lockLoaded = true; loadLock(); }
   });
   if (adminMode) { const t0 = box.querySelector('.sp-tab[data-t="err"]'); if (t0) t0.click(); }
 
@@ -150,6 +155,56 @@ window.showSupportScreen = async (user, opts) => {
     catch (e) { msg.style.color = '#b00'; msg.textContent = 'اترفض: ' + (e.code || 'error'); saveBtn.disabled = false; }
   };
 
+
+  // ===== قفل النظام المؤقت =====
+  // العلم في settings/companyConfig.systemLock (وثيقة الإعدادات نفسها، من غير أي قراءة زيادة على الموظفين).
+  // القفل مؤقت: بيتقفل من هنا وبيتفتح بنفس الزرار، ومفيش أي بيانات بتتمسح.
+  async function loadLock() {
+    const host = document.getElementById('spLockBox'); if (!host) return;
+    let sl = window.__sysLockMod || null;
+    if (!sl) {
+      try { sl = await import('./system_lock.js?v=' + encodeURIComponent(window.__AQARI_BUILD || '1')); window.__sysLockMod = sl; }
+      catch (e) { host.innerHTML = '<div style="padding:12px;color:#b00">ما قدرتش أحمّل وحدة القفل. (' + esc((e && (e.message || e.code)) || 'error') + ')</div>'; return; }
+    }
+    let st;
+    try { st = await sl.readLock(true); }
+    catch (e) { host.innerHTML = '<div style="padding:12px;color:#b00">ما قدرتش أقرا حالة القفل. (' + esc((e && (e.code || e.message)) || 'error') + ')</div>'; return; }
+    renderLock(sl, st);
+  }
+
+  function renderLock(sl, st) {
+    const host = document.getElementById('spLockBox'); if (!host) return;
+    host.style.cssText = ''; host.className = 'sp-card';
+    const on = !!st.locked;
+    host.innerHTML =
+      '<div class="sp-grp">قفل النظام مؤقتاً</div>' +
+      '<div class="sp-row"><div>' +
+        '<div class="sp-name">حالة النظام الآن <span class="sp-tag ' + (on ? 'rules' : 'screen') + '">' + (on ? 'مقفول' : 'مفتوح') + '</span></div>' +
+        '<div class="sp-note">' + (on ? 'الموظفين كلهم واقفين على شاشة "النظام مقفول مؤقتاً". الأدمن وحساب الصيانة شغالين عادي.' : 'كل الموظفين بيدخلوا ويشتغلوا عادي.') + '</div>' +
+        (on && st.by ? '<div class="sp-note">اتقفل بواسطة ' + esc(st.by) + (st.at ? ' · ' + esc(sl.formatLockTime(st.at)) : '') + '</div>' : '') +
+        (on && st.note ? '<div class="sp-note">السبب اللي بيتعرض للموظف: ' + esc(st.note) + '</div>' : '') +
+      '</div></div>' +
+      '<div class="sp-row"><div><div class="sp-name">سبب القفل (اختياري)</div><div class="sp-note">لو كتبته بيظهر للموظف جوه شاشة القفل.</div></div><input class="sp-in" id="slNote" style="width:250px" value="' + esc(on ? st.note : '') + '" ' + (on ? 'disabled' : '') + '></div>' +
+      '<div style="display:flex;align-items:center;gap:10px;margin:14px 0 2px">' +
+        '<button id="slBtn" class="sp-btn">' + (on ? 'فتح النظام' : 'قفل النظام مؤقتاً') + '</button>' +
+        '<span id="slMsg" style="font-size:13px;color:#6b6f7a"></span>' +
+      '</div>' +
+      '<p style="font-size:12px;color:#6b6f7a;margin-top:10px;line-height:1.8">القفل مؤقت ومش بيمسح أي حاجة: الموظفين بس اللي بيتقفلوا، والأدمن بيفضل شغال. نفس الزرار بيرجّع كل حاجة زي ما كانت. عشان تتأكد بنفسك: افتح النظام في متصفح تاني بحساب موظف.</p>';
+    const btn = document.getElementById('slBtn'), msg = document.getElementById('slMsg');
+    btn.onclick = async () => {
+      const noteEl = document.getElementById('slNote');
+      const note = noteEl ? noteEl.value : '';
+      const ask = on ? 'فتح النظام لكل الموظفين تاني؟' : 'هيتقفل النظام على كل الموظفين لحد ما تفتحه من هنا. الأدمن بس اللي هيفضل شغال. تأكيد القفل المؤقت؟';
+      if (!confirm(ask)) return;
+      btn.disabled = true; msg.style.color = '#6b6f7a'; msg.textContent = 'جاري الحفظ...';
+      try {
+        const next = await sl.writeLock(!on, note);
+        renderLock(sl, next);
+        const m2 = document.getElementById('slMsg');
+        if (m2) { m2.style.color = '#2f6b43'; m2.textContent = on ? 'اتفتح.' : 'اتقفل.'; }
+      } catch (e) { msg.style.color = '#b00'; msg.textContent = 'اترفض: ' + ((e && (e.code || e.message)) || 'error'); btn.disabled = false; }
+    };
+  }
 
   // الاشتراك والأسعار: وثيقة support_billing/main (الأدمن وحساب الصيانة بس). قراءة واحدة عند فتح التبويب، وكتابة واحدة عند الحفظ.
   const billRef = doc(db, 'support_billing', 'main');
