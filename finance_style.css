@@ -1,0 +1,31 @@
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap');
+body{font-family:'Cairo','Segoe UI',Tahoma,sans-serif !important;background:#e8e5df !important;color:#25303b}
+#finHeader{background:#f1efe9;border-bottom:1px solid #d3cfc6;padding:10px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+#finHeader h1{font-size:18px;font-weight:900;color:#25303b;margin:0}
+#finHeader a{background:#e8e5df;border:1px solid #cfcbc2;color:#25303b;border-radius:12px;padding:8px 14px;font-size:12px;font-weight:900;text-decoration:none}
+.tabs-header{background:#f1efe9 !important;border-bottom:1px solid #d3cfc6 !important;padding:8px 20px !important;gap:8px}
+.tab-btn{color:#53606a !important;background:#e8e5df !important;border:1px solid #d3cfc6 !important;border-radius:12px !important;padding:8px 16px !important;font-size:13px !important;font-family:inherit}
+.tab-btn:hover{background:#e2dfd8 !important;color:#25303b !important}
+.tab-btn.active{background:#4f6f8f !important;color:#fff !important;border-color:#3d5a78 !important}
+.toolbar{background:#f1efe9 !important;border-bottom:1px solid #d3cfc6 !important}
+.filter-group{background:#e8e5df !important;border:1px solid #d3cfc6 !important;border-radius:12px !important}
+.filter-group input{background:#faf9f6 !important;border:1px solid #a9a79f !important;border-radius:8px !important}
+.toolbar button.bg-emerald-600,.toolbar button.bg-slate-700{background:#e8e5df !important;color:#25303b !important;border:1px solid #cfcbc2 !important;box-shadow:none !important;border-radius:12px !important}
+.toolbar button.bg-navy,.toolbar button.bg-indigo-600,.toolbar button.bg-blue-600{background:#4f6f8f !important;color:#fff !important;border-radius:12px !important}
+.table-container{background:#f1efe9 !important}
+.excel-main-title{background:#e2dfd8 !important;color:#25303b !important;font-size:17px !important;font-weight:900;border-color:#d3cfc6 !important}
+.excel-table th{background:#e2dfd8 !important;color:#25303b !important;border-color:#d3cfc6 !important}
+.excel-table th.header-group{background:#d9d5cc !important}
+.filter-icon{color:#7a8794 !important}
+.excel-table td{background:#f4f2ed;color:#25303b !important;border-color:#d3cfc6 !important}
+.excel-table tbody tr:nth-child(even) td{background:#f1efe9}
+.excel-table td .text-green-600,.excel-table td .text-green-700,.excel-table td .text-green-800{color:#3f7a55 !important}
+.excel-table td .text-red-600,.excel-table td .text-red-700,.excel-table td .text-red-800{color:#a14a3f !important}
+.excel-table td.text-orange-600,.excel-table td.text-fuchsia-700,.excel-table td.text-blue-700,.excel-table td.text-navy,.excel-table td.text-blue-800,.excel-table td.text-fuchsia-800{color:#25303b !important}
+.animate-pulse{animation:none !important}
+.excel-table tfoot th,.excel-table tfoot td{background:#e2dfd8 !important;border-top:2px solid #a9a79f !important;color:#25303b !important}
+#newRow td{background:#efe6cc !important;border-bottom:1px solid #d3cfc6 !important}
+.btn-save-inline,.btn-ok,.excel-table td button.bg-blue-600,.excel-table td button.bg-indigo-600{background:#4f6f8f !important;color:#fff !important}
+.excel-table td button.bg-emerald-600{background:#e8e5df !important;color:#25303b !important;border:1px solid #a9a79f !important}
+.editable-cell:focus{background:#faf9f6 !important;outline:2px solid #4f6f8f !important}
+.toolbar button.bg-slate-800{background:#e8e5df !important;color:#25303b !important;border:1px solid #cfcbc2 !important;box-shadow:none !important;border-radius:12px !important}

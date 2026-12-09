@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<script src="demo-cache-purge.js"></script>
+    <link rel="icon" href="aqari.svg?v=5" type="image/svg+xml">
+    <link rel="icon" type="image/png" href="apple-touch-icon.png?v=5">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png?v=5">
+<script>
+/* حارس التحديث التلقائي: كل نشر جديد له رقم نسخة في version.json. لو الصفحة المفتوحة أقدم، بتتحدث لوحدها مرة واحدة عند الفتح (بدون مسح كاش)، ولو الصفحة مفتوحة من فترة بتظهر شريط تحديث. */
+window.__AQARI_BUILD = '20261208aq';
+(function () {
+    var B = window.__AQARI_BUILD, K = 'aqari_build_reload', last = Date.now();
+    function go(nb) { var u = new URL(location.href); u.searchParams.set('_b', nb); u.searchParams.set('_t', Date.now()); location.replace(u.toString()); }
+    function banner(nb) {
+        if (document.getElementById('aqariUpdBar')) return;
+        var d = document.createElement('div'); d.id = 'aqariUpdBar';
+        d.style.cssText = 'position:sticky;top:0;left:0;right:0;z-index:2147483000;background:#25303b;color:#fff;text-align:center;padding:8px;font:700 13px sans-serif;cursor:pointer';
+        d.textContent = 'يوجد تحديث جديد للنظام. اضغط هنا للتحديث';
+        d.onclick = function () { go(nb); };
+        var h = document.body || document.documentElement; h.insertBefore(d, h.firstChild);
+    }
+    function check(auto) {
+        fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+            if (!j || !j.build) return;
+            var fromUrl = new URL(location.href).searchParams.get('_b'); if (j.build === B || fromUrl === j.build) { try { sessionStorage.removeItem(K); } catch (e) {} return; }
+            var tried = null; try { tried = sessionStorage.getItem(K); } catch (e) {}
+            if (auto && !fromUrl && tried !== j.build) { try { sessionStorage.setItem(K, j.build); } catch (e) {} go(j.build); return; }
+            banner(j.build);
+        }).catch(function () {});
+    }
+    check(true);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - last > 300000) { last = Date.now(); check(false); } });
+})();
+</script>
+<script>
+(function () { var __m = {}; ['firebase-config.js','commission_effective.js'].forEach(function (f) { var u = new URL('./' + f, document.baseURI).href; __m[u] = u + '?v=20261204f'; }); var im = document.createElement("script"); im.type = "importmap"; im.textContent = JSON.stringify({ imports: __m }); document.currentScript.after(im); })();
+</script>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>منظومة الأوبريشن والتحليلات | عقاري ERP</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2" integrity="sha384-wFIO1nJgUOP2XDesMi2Xqyej8+jLnzOfBrJbdvz7Pp+UI88xOiL08fKFupi2KqR0" crossorigin="anonymous"></script>
+
+    <style>
+        body {
+            font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif;
+            background-color: #f1f5f9;
+            color: #0f172a;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .tabs-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            background: linear-gradient(135deg, #0b132b 0%, #1e293b 100%);
+            color: #ffffff;
+            border-bottom: 2px solid #334155;
+            padding: 10px 20px;
+            gap: 12px;
+            box-shadow: 0 4px 20px rgba(15, 23, 42, 0.15);
+        }
+        .tab-btn {
+            padding: 10px 18px;
+            font-size: 13px;
+            font-weight: 800;
+            color: #cbd5e1;
+            cursor: pointer;
+            border-radius: 10px;
+            transition: all 0.2s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            border: 1px solid rgba(255,255,255,0.1);
+            background: rgba(255,255,255,0.04);
+        }
+        .tab-btn:hover {
+            background-color: rgba(255,255,255,0.12);
+            color: #ffffff;
+        }
+        .tab-btn.active {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            color: #0f172a;
+            border-color: #fbbf24;
+            box-shadow: 0 4px 12px rgba(245, 158, 11, 0.35);
+        }
+        /* إصلاح مهم جداً: منع كسر خلايا الجداول عند استخدام eng-num */
+        .eng-num {
+            direction: ltr !important;
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            unicode-bidi: isolate;
+        }
+        td.eng-num, th.eng-num {
+            display: table-cell !important;
+        }
+        span.eng-num {
+            display: inline-block;
+        }
+        .pdf-box {
+            background: #ffffff;
+            border-radius: 16px;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.06), 0 4px 10px -2px rgba(15, 23, 42, 0.03);
+        }
+        .ops-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: center;
+            table-layout: auto;
+        }
+        .ops-table th, .ops-table td {
+            border: 1px solid #cbd5e1;
+            padding: 10px 12px;
+            font-size: 13px;
+            font-weight: 800;
+            vertical-align: middle;
+        }
+        /* ألوان بريميوم فخمة ومريحة للعين */
+        .navy-head {
+            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%) !important;
+            color: #ffffff !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .sub-navy-head {
+            background-color: #1e293b !important;
+            color: #f8fafc !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .row-yellow {
+            background-color: #fef3c7 !important;
+            color: #92400e !important;
+            font-weight: 900 !important;
+            border-color: #fde68a !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .row-red {
+            background-color: #ffe4e6 !important;
+            color: #9f1239 !important;
+            font-weight: 900 !important;
+            border-color: #fecdd3 !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .row-green {
+            background-color: #d1fae5 !important;
+            color: #065f46 !important;
+            font-weight: 900 !important;
+            border-color: #a7f3d0 !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .row-blue {
+            background-color: #e0f2fe !important;
+            color: #075985 !important;
+            font-weight: 800 !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .row-purple {
+            background-color: #f3e8ff !important;
+            color: #5b21b6 !important;
+            font-weight: 800 !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .row-beige {
+            background-color: #ffedd5 !important;
+            color: #9a3412 !important;
+            font-weight: 800 !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .row-orange {
+            background-color: #fed7aa !important;
+            color: #7c2d12 !important;
+            font-weight: 800 !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .row-darkgray {
+            background-color: #1e293b !important;
+            color: #fbbf24 !important;
+            font-weight: 900 !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .conv-head {
+            background-color: #fff7ed !important;
+            color: #9a3412 !important;
+            border-right: 4px solid #ea580c !important;
+            font-weight: 900 !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .conv-row {
+            background-color: #f0fdf4 !important;
+            color: #166534 !important;
+            border-right: 4px solid #16a34a !important;
+            font-weight: 900 !important;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .ops-input {
+            width: 115px;
+            text-align: center;
+            font-weight: 900;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 4px 8px;
+            background: #ffffff;
+            color: #0f172a;
+            outline: none;
+            transition: all 0.15s ease;
+            box-shadow: inset 0 1px 2px rgba(0,0,0,0.03);
+        }
+        .ops-input:focus {
+            border-color: #2563eb;
+            box-shadow: 0 0 0 3px rgba(37,99,235,0.18);
+        }
+        .ops-input-sm {
+            width: 85px;
+            text-align: center;
+            font-weight: 900;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 3px 6px;
+            background: #ffffff;
+            color: #0f172a;
+            outline: none;
+        }
+        .ops-input-sm:focus {
+            border-color: #2563eb;
+            box-shadow: 0 0 0 2px rgba(37,99,235,0.18);
+        }
+        .auto-badge {
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.08);
+            color: inherit;
+            font-weight: 700;
+            margin-right: 4px;
+        }
+        @media print {
+            @page { size: A4 landscape; margin: 8mm; }
+            body { background: #ffffff !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            .no-print { display: none !important; }
+            .ops-input, .ops-input-sm { border: none !important; background: transparent !important; width: auto !important; padding: 0 !important; box-shadow: none !important; }
+            .pdf-box { box-shadow: none !important; border: 1px solid #64748b !important; }
+        }
+    </style>
+<style id="ops-style-v2">
+/* Operations visual style v2 (greige) */
+body{background:#e8e5df !important;color:#25303b}
+.tabs-header{background:#f1efe9 !important;color:#25303b !important;border-bottom:1px solid #d3cfc6 !important;box-shadow:none !important}
+.tabs-header *{color:#25303b}
+.tabs-header .text-amber-400,.tabs-header #opsUserStatusText{color:#6b5a22 !important}
+.tab-btn{color:#53606a !important;background:#e8e5df !important;border:1px solid #d3cfc6 !important}
+.tab-btn.active{background:#4f6f8f !important;color:#fff !important;border-color:#3d5a78 !important;box-shadow:none !important}
+.tabs-header a,.tabs-header button{background:#e8e5df !important;border:1px solid #cfcbc2 !important;color:#25303b !important}
+#opsAutoSaveStatus{background:#e2dfd8 !important;border-color:#cfcbc2 !important;color:#3d4a56 !important}
+.pdf-box,.bg-white{background:#f1efe9 !important;border:1px solid #d3cfc6 !important;box-shadow:none !important}
+.border-slate-200,.border-slate-300{border-color:#d3cfc6 !important}
+.ops-table th,.ops-table td{border:1px solid #d3cfc6 !important}
+.navy-head,.sub-navy-head,.row-darkgray{background:#e2dfd8 !important;color:#25303b !important}
+.row-darkgray{background:#d9d5cb !important}
+.row-yellow{background:#efe6cc !important;color:#6b5a22 !important;border-color:#d3cfc6 !important}
+.row-red{background:#eadcd8 !important;color:#7a3b34 !important;border-color:#d3cfc6 !important}
+.row-green{background:#dde6d9 !important;color:#3c5a3a !important;border-color:#d3cfc6 !important}
+.row-blue{background:#dde5ec !important;color:#2f5b87 !important}
+.row-purple{background:#e6e0ea !important;color:#55456b !important}
+.row-beige{background:#ece4d6 !important;color:#6e4e2c !important}
+.row-orange{background:#ecdcc8 !important;color:#7a4a22 !important}
+.conv-head{background:#ece4d6 !important;color:#6e4e2c !important;border-right-color:#b8864f !important}
+.conv-row{background:#dde6d9 !important;color:#3c5a3a !important;border-right-color:#6b8f68 !important}
+.bg-slate-100,.bg-slate-50,.bg-slate-50\/70,.bg-emerald-50\/70{background:#e8e5df !important}
+.bg-amber-50,.bg-amber-100{background:#efe6cc !important}
+.ops-input,.ops-input-sm,select,input[type=text],input[type=date]{background:#f6f4ef !important;border:1.5px solid #556071 !important;color:#25303b !important}
+.auto-badge{background:#e2dfd8 !important}
+.bg-slate-900,.bg-gradient-to-r,.bg-gradient-to-br{background:#f1efe9 !important;background-image:none !important;color:#25303b !important}
+.bg-slate-900 *,.text-white{color:#25303b !important}
+button.bg-blue-600,button.bg-blue-700,.bg-blue-700,.bg-blue-600,.bg-emerald-600{background:#4f6f8f !important;color:#fff !important}
+button.bg-amber-500,.bg-amber-500{background:#d9c58a !important;color:#3d3414 !important}
+.bg-slate-100.text-slate-700,button.bg-slate-100{background:#e8e5df !important;border:1px solid #d3cfc6 !important}
+.text-blue-900,.text-blue-800{color:#2f5b87 !important}
+.text-emerald-700,.text-emerald-800{color:#3c5a3a !important}
+.text-amber-300,.text-amber-400{color:#6b5a22 !important}
+.text-red-600{color:#8a3a30 !important}
+.rounded-2xl,.rounded-xl,.pdf-box{border-radius:12px !important}
+
+/* quarter / all-year buttons: one style, selected follows real months */
+.ops-q-btn{background:#e8e5df;color:#25303b;border:1px solid #cfcbc2;cursor:pointer}
+.ops-q-btn:hover{background:#dedacf}
+.ops-q-btn.is-on{background:#4f6f8f !important;color:#fff !important;border-color:#3d5a78 !important}
+/* team / salesperson pickers: bounded grid, vertical scroll inside only */
+.ops-pick-grid{display:grid;gap:8px;padding:8px;border:1px solid #d3cfc6;border-radius:12px;background:#ece9e2;overflow-y:auto;overflow-x:hidden;align-content:start;grid-auto-rows:36px}
+.ops-pick-teams{grid-template-columns:repeat(3,minmax(0,1fr));height:140px}
+.ops-pick-members{grid-template-columns:repeat(4,minmax(0,1fr));height:140px}
+@media (max-width:640px){.ops-pick-members,.ops-pick-teams{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ops-chip{padding:0 8px;border-radius:12px;font-size:12px;font-weight:800;background:#e8e5df;color:#25303b;border:1px solid #d3cfc6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
+.ops-chip:hover{background:#dedacf}
+.ops-chip.is-on{background:#4f6f8f !important;color:#fff !important;border-color:#3d5a78 !important}
+.ops-chip.is-all{background:#efe6cc;color:#6b5a22;border-color:#d9c58a}
+.ops-chip.is-all.is-on{background:#4f6f8f !important;color:#fff !important}
+</style>
+<link rel="stylesheet" href="tailwind.css?v=20261129p">
+</head>
+<body>
+
+    <!-- الهيدر العلوي الفاخر مع اللوجو وأزرار التابات -->
+    <div class="tabs-header no-print">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-white shadow-sm flex items-center justify-center shrink-0 overflow-hidden">
+                <div class="w-full h-full bg-white rounded-[7px] flex items-center justify-center overflow-hidden">
+                    <img id="opsCompanyLogoImg" src="icon-192.png?v=5" alt="Logo" class="w-full h-full object-contain">
+                    <svg id="opsDefaultLogoSvg" class="hidden w-7 h-7 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M9 9h.01M15 9h.01M9 12h.01M15 12h.01"/>
+                    </svg>
+                </div>
+            </div>
+            <div>
+                <div class="flex items-center gap-2">
+                    <h1 class="text-base md:text-lg font-black text-white tracking-wide">منظومة الأوبريشن والتحليل الشامل</h1>
+                    <span id="opsAutoSaveStatus" class="text-[11px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2.5 py-0.5 rounded-full font-bold">حفظ تلقائي مفعل ⚡</span>
+                </div>
+                <p id="opsUserStatusText" class="text-[11px] text-amber-400 font-bold">جاري تحميل البيانات...</p>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <div id="tabBtn_sales" class="tab-btn active" onclick="window.switchOpsTab('sales')">
+                <span>👥</span> 1. تقارير السيلز والتيمات والـ Quarter
+            </div>
+            <div id="tabBtn_campaigns" class="tab-btn" onclick="window.switchOpsTab('campaigns')">
+                <span>📢</span> 2. تقارير الحملات الإعلانية (Campaigns & ROI)
+            </div>
+            <div id="tabBtn_vault" class="tab-btn" onclick="window.switchOpsTab('vault')">
+                <span>🛡️</span> 3. خزنة التأمين والاسترجاع
+            </div>
+            <div id="tabBtn_commissions" class="tab-btn" onclick="window.switchOpsTab('commissions')">
+                <span>📊</span> 4. العمولات
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <button id="opsTopPrint" onclick="if(window.opsPrintContext){window.opsPrintContext()}else{window.print()}" class="bg-blue-600 hover:bg-blue-500 text-white px-3.5 py-2 rounded-xl text-xs font-black shadow transition">
+                🖨️ طباعة / PDF
+            </button>
+            <button id="opsTopExcel" onclick="if(window.opsExcelContext){window.opsExcelContext()}else{window.exportOpsExcel()}" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-xl text-xs font-black shadow transition">
+                ⬇️ شيت Excel
+            </button>
+            <a href="index.html" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white px-3.5 py-2 rounded-xl text-xs font-black transition">
+                🔙 الرئيسية
+            </a>
+        </div>
+    </div>
+
+    <div class="flex-1 p-4 md:p-6 max-w-[1650px] w-full mx-auto space-y-5">
+
+        <!-- ======================================================= -->
+        <!-- 1. قسم تقارير السيلز والتيمات والكوارتر -->
+        <!-- ======================================================= -->
+        <div id="opsTab_sales" class="space-y-5">
+
+            <!-- دليل سريع يوضح ما يُسحب تلقائياً وما يُكتب يدوياً -->
+            <div class="bg-gradient-to-r from-blue-950 to-slate-900 text-white rounded-2xl p-3.5 px-5 flex flex-wrap items-center justify-between gap-3 shadow-sm no-print">
+                <div class="flex flex-wrap items-center gap-4 text-xs font-bold">
+                    <span class="text-amber-400 font-black">💡 كيف يعمل هذا التقرير؟</span>
+                    <span>🔄 <b>يتسحب أوتوماتيك من السيستم:</b> (الحجوزات + الإلغاءات + البيعات Done Deal + التارجت + المبيعات الفعلية بالجنيه مع حفظ التيم وقت البيعة).</span>
+                    <span>📅 <b>سجل الإدخال اليومي:</b> يمكنك إدخال أرقام السيلز يومياً بالتاريخ وسيقوم النظام بجمعها تلقائياً في الشهر والكوارتر.</span>
+                </div>
+                <button type="button" onclick="window.toggleDailyLogPanel()" class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-1.5 rounded-xl text-xs font-black shadow transition shrink-0">
+                    📅 فتح / إغلاق سجل الإدخال اليومي بالتاريخ
+                </button>
+            </div>
+
+            <!-- لوحة سجل الإدخال اليومي بالتاريخ (Daily Activity Log) -->
+            <div id="opsDailyLogPanel" class="pdf-box p-5 space-y-4 border-2 border-amber-400 bg-amber-50/30 hidden no-print">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 pb-3">
+                    <div>
+                        <h3 class="text-sm md:text-base font-black text-slate-900 flex items-center gap-2">
+                            <span>📅</span> سجل الإدخال اليومي للسيلز (Daily Activity Log)
+                        </h3>
+                        <p class="text-xs text-slate-600 font-bold">سجّل أرقام اليوم لأي سيلز، وسيقوم النظام فوراً بجمع كل أيام الشهر وتحديث جدول الـ KPIs والكوارتر تلقائياً.</p>
+                    </div>
+                    <button type="button" onclick="window.toggleDailyLogPanel()" class="text-xs font-black text-slate-500 hover:text-red-600 px-2.5 py-1 rounded-lg bg-white border border-slate-200">✖ إغلاق</button>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-9 gap-2.5 items-end bg-white p-3.5 rounded-xl border border-amber-200 shadow-sm">
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-[11px] font-black text-slate-700 mb-1">التاريخ:</label>
+                        <input type="date" id="dailyLogDate" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs font-bold bg-slate-50">
+                    </div>
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-[11px] font-black text-slate-700 mb-1">اسم السيلز:</label>
+                        <select id="dailyLogAgentSelect" onchange="window.renderDailyLogsTable()" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs font-black bg-slate-50"></select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-black text-blue-800 mb-1">Fresh Leads:</label>
+                        <input type="number" id="dailyLogFresh" value="0" min="0" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs font-black text-center eng-num">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-black text-emerald-800 mb-1">Total Calls:</label>
+                        <input type="number" id="dailyLogCalls" value="0" min="0" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs font-black text-center eng-num">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-black text-purple-800 mb-1">Visit's:</label>
+                        <input type="number" id="dailyLogVisits" value="0" min="0" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs font-black text-center eng-num">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-black text-slate-700 mb-1">Duplicate:</label>
+                        <input type="number" id="dailyLogDuplicate" value="0" min="0" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs font-black text-center eng-num">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-black text-rose-700 mb-1">Delay/Late:</label>
+                        <input type="number" id="dailyLogDelay" value="0" min="0" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs font-black text-center eng-num">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-black text-amber-800 mb-1">Personal:</label>
+                        <input type="number" id="dailyLogPersonal" value="0" min="0" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs font-black text-center eng-num">
+                    </div>
+                    <div class="col-span-2 sm:col-span-4 lg:col-span-1">
+                        <button type="button" onclick="window.addDailyLogEntry()" class="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-slate-950 py-2 px-3 rounded-xl text-xs font-black shadow transition">
+                            + حفظ اليوم وتسميع بالشهر
+                        </button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white max-h-64">
+                    <table class="ops-table">
+                        <thead>
+                            <tr class="sub-navy-head">
+                                <th>التاريخ</th>
+                                <th>اسم السيلز</th>
+                                <th>Fresh Leads</th>
+                                <th>Total Calls</th>
+                                <th>Visit's</th>
+                                <th>Duplicate</th>
+                                <th>Delay/Late</th>
+                                <th>Personal</th>
+                                <th>بواسطة</th>
+                                <th>حذف</th>
+                            </tr>
+                        </thead>
+                        <tbody id="opsDailyLogsTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- فلاتر التيمات والسيلز والتاريخ -->
+            <div class="pdf-box p-5 space-y-4 no-print">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                    <!-- التيمات -->
+                    <div class="lg:col-span-5 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-black text-slate-700">1️⃣ اختر التيم (اضغط على التيم لعرض الإجمالي وأفراد التيم):</span>
+                            <span id="opsTeamsCountBadge" class="text-[11px] bg-blue-100 text-blue-800 px-2.5 py-0.5 rounded-full font-black">0 تيم</span>
+                        </div>
+                        <div id="opsTeamsContainer" class="ops-pick-grid ops-pick-teams"></div>
+                    </div>
+
+                    <!-- السيلز داخل التيم -->
+                    <div class="lg:col-span-7 space-y-2 border-t lg:border-t-0 lg:border-r border-slate-200 lg:pr-4 pt-3 lg:pt-0">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-black text-slate-700">2️⃣ اختر التحليل الشامل للتيم ككل أو اضغط على اسم سيلز لإدخال أرقامه:</span>
+                            <span id="opsActiveTargetBadge" class="text-[11px] bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full font-black">التيم بالكامل</span>
+                        </div>
+                        <div class="flex gap-2 items-center">
+                            <input type="text" id="opsMemberSearch" oninput="window.filterOpsMembers(this.value)" placeholder="ابحث باسم السيلز..." autocomplete="off" class="flex-1 border border-slate-300 rounded-lg p-2 text-sm font-black" style="min-height:40px">
+                            <span id="opsMembersAll" class="shrink-0"></span>
+                        </div>
+                        <div id="opsMembersContainer" class="ops-pick-grid ops-pick-members"></div>
+                        <div id="opsMembersHint" class="text-[11px] text-slate-500 font-bold"></div>
+                    </div>
+                </div>
+
+                <!-- فلاتر السنة والشهور والأيام -->
+                <div class="border-t border-slate-200 pt-3 grid grid-cols-1 xl:grid-cols-12 gap-4 items-center">
+                    <div class="xl:col-span-2 flex items-center gap-2">
+                        <label class="text-xs font-black text-slate-700">السنة:</label>
+                        <select id="opsYearSelect" onchange="window.onSalesFilterChange()" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs font-black bg-white">
+                            <option value="2024">2024</option>
+                            <option value="2025">2025</option>
+                            <option value="2026" selected>2026</option>
+                            <option value="2027">2027</option>
+                        </select>
+                    </div>
+
+                    <div class="xl:col-span-6 space-y-1.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-xs font-black text-slate-700">اختر شهر أو أكثر (لتحديد كوارتر أو عدة شهور معاً):</span>
+                            <div class="flex flex-wrap gap-1">
+                                <button type="button" data-q="sales" data-months="1,2,3" onclick="window.setSalesMonths([1,2,3])" class="ops-q-btn text-[10px] font-black px-2.5 py-0.5 rounded-md">Q1 (1-3)</button>
+                                <button type="button" data-q="sales" data-months="4,5,6" onclick="window.setSalesMonths([4,5,6])" class="ops-q-btn text-[10px] font-black px-2.5 py-0.5 rounded-md">Q2 (4-6)</button>
+                                <button type="button" data-q="sales" data-months="7,8,9" onclick="window.setSalesMonths([7,8,9])" class="ops-q-btn text-[10px] font-black px-2.5 py-0.5 rounded-md">Q3 (7-9)</button>
+                                <button type="button" data-q="sales" data-months="10,11,12" onclick="window.setSalesMonths([10,11,12])" class="ops-q-btn text-[10px] font-black px-2.5 py-0.5 rounded-md">Q4 (10-12)</button>
+                                <button type="button" data-q="sales" data-months="1,2,3,4,5,6,7,8,9,10,11,12" onclick="window.setSalesMonths([1,2,3,4,5,6,7,8,9,10,11,12])" class="ops-q-btn text-[10px] font-black px-2.5 py-0.5 rounded-md">كل السنة</button>
+                            </div>
+                        </div>
+                        <div id="opsSalesMonthsBar" class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-12 gap-1.5"></div>
+                    </div>
+
+                    <div class="xl:col-span-4 flex items-center gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                        <div class="flex-1">
+                            <label class="block text-[10px] font-black text-slate-500">من يوم (اختياري):</label>
+                            <input type="date" id="opsFromDate" onchange="window.onSalesFilterChange()" class="w-full border border-slate-300 rounded-lg p-1 text-xs font-bold bg-white">
+                        </div>
+                        <div class="flex-1">
+                            <label class="block text-[10px] font-black text-slate-500">إلى يوم (اختياري):</label>
+                            <input type="date" id="opsToDate" onchange="window.onSalesFilterChange()" class="w-full border border-slate-300 rounded-lg p-1 text-xs font-bold bg-white">
+                        </div>
+                        <button type="button" onclick="window.clearSalesDates()" class="mt-4 px-2.5 py-1 bg-slate-200 hover:bg-red-100 text-slate-700 rounded-lg text-xs font-black" title="مسح الأيام">✖</button>
+                    </div>
+                </div>
+
+                <!-- شريط الحفظ والمزامنة -->
+                <div class="border-t border-slate-200 pt-3 flex flex-wrap items-center justify-between gap-3">
+                    <div id="opsSelectionSummaryText" class="text-xs font-black text-blue-900"></div>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="window.toggleDailyLogPanel()" class="bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 px-3.5 py-2 rounded-xl text-xs font-black transition">
+                            📅 سجل الإدخال اليومي بالتاريخ
+                        </button>
+                        <button type="button" onclick="window.syncCurrentSalesFromSystem()" class="bg-slate-100 hover:bg-blue-50 text-blue-900 border border-blue-200 px-3.5 py-2 rounded-xl text-xs font-black transition">
+                            🔄 إعادة سحب المبيعات والحجوزات من السيستم
+                        </button>
+                        <button type="button" onclick="window.saveCurrentSalesReport(false)" class="bg-gradient-to-r from-blue-700 to-indigo-800 hover:from-blue-600 hover:to-indigo-700 text-white px-5 py-2 rounded-xl text-xs font-black shadow-md transition">
+                            💾 حفظ وتأمين التقرير في الخزنة
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- كارت التقرير الرئيسي المطابق للـ PDF -->
+            <div class="pdf-box p-6 space-y-6">
+                <div class="navy-head rounded-2xl p-4 px-6 flex flex-col md:flex-row items-center justify-between gap-2 shadow-sm">
+                    <h2 id="opsReportHeaderTitle" class="text-lg md:text-2xl font-black">Team KPI's Report</h2>
+                    <span id="opsReportPeriodLabel" class="bg-white/15 border border-white/20 px-3.5 py-1 rounded-xl text-xs font-black text-amber-300 eng-num"></span>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                    <!-- يمين التقرير: جدول الـ KPIs + جدول التحويلات -->
+                    <div class="lg:col-span-7 space-y-5">
+                        <div class="overflow-x-auto rounded-xl border border-slate-200">
+                            <table class="ops-table" id="opsMainKpiTable">
+                                <thead>
+                                    <tr class="navy-head">
+                                        <th style="width:42%">Statement (البيان)</th>
+                                        <th style="width:20%">Target</th>
+                                        <th style="width:20%">Actually Done</th>
+                                        <th style="width:18%">Rate%</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="opsMainKpiBody"></tbody>
+                            </table>
+                        </div>
+
+                        <div class="overflow-x-auto rounded-xl border border-slate-200">
+                            <table class="ops-table">
+                                <tbody>
+                                    <tr class="conv-head">
+                                        <td style="width:68%">Call-to-Meeting Conversion Rate (نسبة تحويل المكالمات لزيارات)</td>
+                                        <td id="opsCallToVisitRate" class="eng-num text-base font-black">0%</td>
+                                    </tr>
+                                    <tr class="conv-row">
+                                        <td style="width:68%">Meeting-to-Close Rate (نسبة تفقيل البيعات من الزيارات)</td>
+                                        <td id="opsVisitToCloseRate" class="eng-num text-base font-black">0%</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- يسار التقرير: جدول الكوارتر + الرسم البياني -->
+                    <div class="lg:col-span-5 space-y-5">
+                        <div class="overflow-x-auto rounded-xl border border-slate-200">
+                            <table class="ops-table" id="opsQuarterSummaryTable">
+                                <thead>
+                                    <tr class="navy-head">
+                                        <th colspan="3" id="opsQuarterHeaderTitle">اجمالي المبيعات في الكوارتر</th>
+                                    </tr>
+                                    <tr class="sub-navy-head">
+                                        <th>Months (الشهر)</th>
+                                        <th>Value (المبيعات)</th>
+                                        <th>count D (العدد)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="opsQuarterSummaryBody"></tbody>
+                                <tfoot id="opsQuarterSummaryFoot"></tfoot>
+                            </table>
+                        </div>
+
+                        <div class="bg-slate-900 p-4 rounded-2xl border border-slate-800 shadow-md">
+                            <h3 class="text-white text-center text-xs font-black mb-2">مسار المبيعات خلال الشهور المحددة / الكوارتر</h3>
+                            <div class="h-60 relative">
+                                <canvas id="opsQuarterLineChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- جدول مقارنة وتفصيل أعضاء التيم -->
+                <div id="opsTeamMembersTableSection" class="pt-5 border-t border-slate-200 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-sm md:text-base font-black text-slate-900">📋 جدول مقارنة أداء أفراد التيم (تفصيل كل سيلز داخل التيم):</h3>
+                            <p class="text-xs text-slate-500 font-bold">يعرض هذا الجدول أرقام كل موظف في التيم بشكل منفصل، ويمكنك الضغط على "📅 يومي" لتسجيل يومياته أو "فتح وتعديل" لتقريره الكامل.</p>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto rounded-xl border border-slate-200 shadow-sm">
+                        <table class="ops-table" id="opsTeamMembersComparisonTable">
+                            <thead>
+                                <tr class="navy-head">
+                                    <th>اسم السيلز</th>
+                                    <th>Fresh Leads (Done / Target)</th>
+                                    <th>Total Calls</th>
+                                    <th>Visit's</th>
+                                    <th class="row-yellow">Reservation</th>
+                                    <th class="row-red">Cancel</th>
+                                    <th class="row-green">Done Deal</th>
+                                    <th>Target Amount</th>
+                                    <th>Actually Done</th>
+                                    <th>Rate %</th>
+                                    <th class="no-print">إجراءات السيلز</th>
+                                </tr>
+                            </thead>
+                            <tbody id="opsTeamMembersComparisonBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ======================================================= -->
+        <!-- 2. قسم تقارير الحملات الإعلانية (Campaign Performance & ROI) -->
+        <!-- ======================================================= -->
+        <div id="opsTab_campaigns" class="space-y-5 hidden">
+
+            <!-- دليل سريع للكاميپن + زرار إجمالي كل الحملات -->
+            <div class="bg-gradient-to-r from-amber-950 via-slate-900 to-slate-900 text-white rounded-2xl p-3.5 px-5 flex flex-wrap items-center justify-between gap-3 shadow-sm no-print">
+                <div class="flex flex-wrap items-center gap-4 text-xs font-bold">
+                    <span class="text-amber-400 font-black">💡 كيف يعمل تقرير الكامبين؟</span>
+                    <span>🔄 <b>يتسحب أوتوماتيك:</b> (الحجوزات + البيعات Done Deal + إجمالي المبيعات Revenue + مصفوفة السيلز لكل كامبين).</span>
+                    <span>📊 <b>الجديد:</b> يمكنك عرض حملة واحدة أو الضغط على <b>"إجمالي كل الحملات معاً"</b> لمعرفة التوتال الشامل لكل الإعلانات.</span>
+                </div>
+                <button type="button" id="opsAllCampaignsBtn" onclick="window.selectAllCampaignsTotal()" class="bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 px-4 py-2 rounded-xl text-xs font-black shadow-md transition shrink-0">
+                    📊 عرض التوتال الشامل لكل الحملات معاً
+                </button>
+            </div>
+
+            <div class="pdf-box p-5 space-y-4 no-print">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
+                    <div class="lg:col-span-5">
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block text-xs font-black text-slate-700">1️⃣ اختر الكامبين (أو اختر التوتال الشامل لكل الحملات):</label>
+                            <span id="opsCampaignCountBadge" class="text-[11px] bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full font-black"></span>
+                        </div>
+                        <div class="flex gap-2">
+                            <select id="opsCampSelect" onchange="window.onCampaignFilterChange()" class="flex-1 border border-slate-300 rounded-xl p-2.5 text-xs font-black bg-white"></select>
+                            <button type="button" onclick="window.selectAllCampaignsTotal()" class="bg-slate-900 hover:bg-slate-800 text-amber-400 px-3.5 py-2.5 rounded-xl text-xs font-black whitespace-nowrap shadow-sm transition" title="جمع كل الحملات في تقرير واحد">
+                                📊 توتال كل الحملات
+                            </button>
+                        </div>
+                    </div>
+                    <div class="lg:col-span-3">
+                        <label class="block text-xs font-black text-slate-700 mb-1">2️⃣ المنصات الإعلانية (Platform):</label>
+                        <input type="text" id="opsCampPlatformInput" oninput="window.onCampPlatformEdit(this.value)" placeholder="Facebook - WhatsApp - Instagram - Tiktok" class="w-full border border-slate-300 rounded-xl p-2.5 text-xs font-bold bg-white">
+                    </div>
+                    <div class="lg:col-span-4 flex gap-2">
+                        <input type="text" id="opsNewCampInput" placeholder="اكتب اسم كامبين جديدة..." class="flex-1 border border-slate-300 rounded-xl p-2.5 text-xs font-bold bg-slate-50">
+                        <button type="button" onclick="window.addNewCampaignName()" class="bg-amber-500 hover:bg-amber-600 text-slate-900 px-4 py-2.5 rounded-xl text-xs font-black whitespace-nowrap shadow-sm">
+                            + إضافة كامبين
+                        </button>
+                    </div>
+                </div>
+
+                <div class="border-t border-slate-200 pt-3 grid grid-cols-1 xl:grid-cols-12 gap-4 items-center">
+                    <div class="xl:col-span-2 flex items-center gap-2">
+                        <label class="text-xs font-black text-slate-700">السنة:</label>
+                        <select id="opsCampYearSelect" onchange="window.onCampaignFilterChange()" class="w-full border border-slate-300 rounded-lg p-1.5 text-xs font-black bg-white">
+                            <option value="2024">2024</option>
+                            <option value="2025">2025</option>
+                            <option value="2026" selected>2026</option>
+                            <option value="2027">2027</option>
+                        </select>
+                    </div>
+
+                    <div class="xl:col-span-6 space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-black text-slate-700">اختر الشهر (أو حدد عدة شهور لعرض مجموعها):</span>
+                            <div class="flex gap-1">
+                                <button type="button" data-q="camp" data-months="1,2,3" onclick="window.setCampMonths([1,2,3])" class="ops-q-btn text-[10px] font-black px-2.5 py-0.5 rounded-md">Q1</button>
+                                <button type="button" data-q="camp" data-months="4,5,6" onclick="window.setCampMonths([4,5,6])" class="ops-q-btn text-[10px] font-black px-2.5 py-0.5 rounded-md">Q2</button>
+                                <button type="button" data-q="camp" data-months="7,8,9" onclick="window.setCampMonths([7,8,9])" class="ops-q-btn text-[10px] font-black px-2.5 py-0.5 rounded-md">Q3</button>
+                                <button type="button" data-q="camp" data-months="10,11,12" onclick="window.setCampMonths([10,11,12])" class="ops-q-btn text-[10px] font-black px-2.5 py-0.5 rounded-md">Q4</button>
+                                <button type="button" data-q="camp" data-months="1,2,3,4,5,6,7,8,9,10,11,12" onclick="window.setCampMonths([1,2,3,4,5,6,7,8,9,10,11,12])" class="ops-q-btn text-[10px] font-black px-2.5 py-0.5 rounded-md">كل السنة</button>
+                            </div>
+                        </div>
+                        <div id="opsCampMonthsBar" class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-12 gap-1.5"></div>
+                    </div>
+
+                    <div class="xl:col-span-4 flex justify-end gap-2">
+                        <button type="button" onclick="window.syncCampaignFromSystem()" class="bg-slate-100 hover:bg-blue-50 text-blue-900 border border-blue-200 px-3.5 py-2 rounded-xl text-xs font-black transition">
+                            🔄 سحب بيعات وحجوزات الكامبين من السيستم
+                        </button>
+                        <button type="button" onclick="window.saveCurrentCampaignData(false)" class="bg-gradient-to-r from-blue-700 to-indigo-800 hover:from-blue-600 hover:to-indigo-700 text-white px-5 py-2 rounded-xl text-xs font-black shadow-md transition">
+                            💾 حفظ وتأمين تقرير الكامبين
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- تنبيه عند تفعيل وضع التوتال الشامل لكل الحملات -->
+            <div id="opsAllCampaignsBanner" class="hidden bg-amber-50 border-2 border-amber-400 text-amber-950 rounded-2xl p-3.5 px-5 flex flex-wrap items-center justify-between gap-2 text-xs font-black no-print">
+                <span>📊 أنت تعرض الآن <u>التوتال المجمّع لكل الحملات الإعلانية معاً</u> خلال الشهور المحددة. لتعديل أرقام حملة معينة اختر اسمها من القائمة بالأعلى أو اضغط "فتح الحملة" من جدول المقارنة بالأسفل.</span>
+            </div>
+
+            <!-- كارت تقرير الحملة المطابق لـ Campaign Performance Report PDF -->
+            <div class="pdf-box p-6 space-y-6">
+                <div class="navy-head rounded-2xl p-4 text-center space-y-1 shadow-sm">
+                    <h2 id="opsCampHeaderTitle" class="text-xl md:text-2xl font-black">Campaign Performance Report</h2>
+                    <p id="opsCampSubHeader" class="text-xs font-bold text-amber-300">Platform: Facebook - WhatsApp - Instagram - Tiktok</p>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                    <div class="lg:col-span-7 overflow-x-auto rounded-xl border border-slate-200">
+                        <table class="ops-table" id="opsCampStagesTable">
+                            <thead>
+                                <tr class="navy-head">
+                                    <th style="width:45%">Lead Status / Stage (المرحلة)</th>
+                                    <th style="width:30%">Volume (العدد)</th>
+                                    <th style="width:25%">Rate % (النسبة)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="opsCampStagesBody"></tbody>
+                        </table>
+                    </div>
+
+                    <div class="lg:col-span-5 bg-slate-50 rounded-2xl p-5 border border-slate-200 flex flex-col items-center">
+                        <h3 class="text-xs font-black text-slate-700 mb-3">توزيع مراحل الليدات (Lead Stages Distribution)</h3>
+                        <div class="w-full max-w-[330px] h-64 relative">
+                            <canvas id="opsCampPieChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-2">
+                    <div class="navy-head py-2.5 px-4 rounded-t-xl text-center font-black text-sm">
+                        Financial & ROI Summary (الملخص المالي والعائد على الاستثمار)
+                    </div>
+                    <div class="overflow-x-auto rounded-b-xl border border-slate-200">
+                        <table class="ops-table" id="opsCampFinancialTable">
+                            <tbody id="opsCampFinancialBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- جدول مقارنة كل الحملات معاً (يظهر في وضع التوتال أو للمقارنة السريعة) -->
+                <div id="opsAllCampaignsBreakdownSection" class="pt-5 border-t border-slate-200 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-sm md:text-base font-black text-slate-900">📊 جدول مقارنة وتفصيل كل الحملات الإعلانية (All Campaigns Summary):</h3>
+                            <p class="text-xs text-slate-500 font-bold">يقارن هذا الجدول أداء كل حملة إعلانية على حدة مع صف الإجمالي العام في الأسفل.</p>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto rounded-xl border border-slate-200 shadow-sm">
+                        <table class="ops-table">
+                            <thead>
+                                <tr class="navy-head">
+                                    <th>اسم الكامبين</th>
+                                    <th>Total Leads</th>
+                                    <th>Answer</th>
+                                    <th>Interested</th>
+                                    <th>Visit's</th>
+                                    <th class="row-yellow">Reservation</th>
+                                    <th class="row-green">Done Deal</th>
+                                    <th class="row-red">Cancelled (ملغي)</th>
+                                    <th>التكلفة (Cost)</th>
+                                    <th>تكلفة الليد CPL</th>
+                                    <th>المبيعات (Revenue)</th>
+                                    <th>ROI %</th>
+                                    <th class="no-print">فتح الحملة</th>
+                                </tr>
+                            </thead>
+                            <tbody id="opsAllCampaignsBreakdownBody"></tbody>
+                            <tfoot id="opsAllCampaignsBreakdownFoot"></tfoot>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- مصفوفة أداء السيلز جوه الكامبين (Sales Performance Matrix per Campaign) -->
+                <div class="pt-5 border-t border-slate-200 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 class="text-sm md:text-base font-black text-slate-900">👥 مصفوفة أداء السيلز داخل الكامبين (Sales Matrix per Campaign):</h3>
+                            <p class="text-xs text-slate-500 font-bold">توضح نصيب كل سيلز من هذه الكامبين: (الليدات المستلمة والمكالمات والزيارات تُكتب يدوياً وتُحفظ تلقائياً، بينما الحجوزات والبيعات والمبالغ تُسحب أوتوماتيك من السيستم).</p>
+                        </div>
+                        <div class="flex items-center gap-2 no-print">
+                            <label class="text-xs font-black text-slate-700">فلتر التيم:</label>
+                            <select id="opsCampMatrixTeamFilter" onchange="window.renderCampaignSalesMatrix()" class="border border-slate-300 rounded-lg p-1.5 text-xs font-black bg-white"></select>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto rounded-xl border border-slate-200 shadow-sm">
+                        <table class="ops-table">
+                            <thead>
+                                <tr class="navy-head">
+                                    <th>اسم السيلز</th>
+                                    <th>التيم</th>
+                                    <th>الليدات المستلمة من الحملة</th>
+                                    <th>المكالمات (Calls)</th>
+                                    <th>الزيارات (Visit's)</th>
+                                    <th class="row-yellow">الحجوزات (أوتوماتيك 🔄)</th>
+                                    <th class="row-green">البيعات Done Deal (أوتوماتيك 🔄)</th>
+                                    <th>إجمالي مبيعات السيلز من الحملة</th>
+                                    <th>نسبة التفقيل من الليدات %</th>
+                                </tr>
+                            </thead>
+                            <tbody id="opsCampSalesMatrixBody"></tbody>
+                            <tfoot id="opsCampSalesMatrixFoot"></tfoot>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ======================================================= -->
+        <!-- 3. قسم خزنة التأمين والنسخ الاحتياطي والاسترجاع -->
+        <!-- ======================================================= -->
+        <div id="opsTab_commissions" class="space-y-5 hidden"></div>
+
+        <div id="opsTab_vault" class="space-y-5 hidden no-print">
+            <div class="pdf-box p-6 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+                    <div>
+                        <h2 class="text-lg font-black text-slate-900">🛡️ خزنة التأمين الثلاثي واسترجاع الأرقام</h2>
+                        <p class="text-xs text-slate-500 font-bold">كل عملية حفظ يتم تأمينها في إعدادات النظام السحابية (`settings/operationsData`) + ذاكرة المتصفح المحلية + إمكانية تحميلها كملف خارجي.</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="window.downloadOpsFullBackup()" class="bg-slate-900 hover:bg-slate-800 text-amber-400 px-4 py-2.5 rounded-xl text-xs font-black shadow">
+                            ⬇️ تحميل نسخة تأمين كاملة على جهازك (JSON)
+                        </button>
+                        <label class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2.5 rounded-xl text-xs font-black shadow cursor-pointer">
+                            📂 استرجاع الأرقام من ملف خارجي
+                            <input type="file" accept=".json" onchange="window.restoreOpsFromFile(event)" class="hidden">
+                        </label>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto rounded-xl border border-slate-200">
+                    <table class="ops-table">
+                        <thead>
+                            <tr class="navy-head">
+                                <th>التاريخ والوقت</th>
+                                <th>النوع</th>
+                                <th>البيان</th>
+                                <th>بواسطة</th>
+                                <th>ملخص الأرقام</th>
+                                <th>استرجاع</th>
+                            </tr>
+                        </thead>
+                        <tbody id="opsVaultTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script src="commission_core.js?v=2"></script>
+    <script src="excel_style.js?v=2"></script>
+    <script type="module" src="operations_commissions.js?v=24"></script>
+    <script type="module" src="operations_app.js?v=10"></script>
+    <script type="module" src="tech_errors.js?v=20261204f"></script>
+<script src="demo-renewal.js?v=9" defer></script>
+<script src="demo-badge.js?v=5" defer></script>
+<script src="demo-currency.js?v=1" defer></script>
+
+<script>
+/* حماية الصفحة نفسها: لو الميزة مقفولة من حساب الصيانة، الصفحة ما تفتحش حتى لو دخلت باللينك مباشرة */
+(function () {
+  var KEY = { 'operations.html': 'operations', 'finance.html': 'finance', 'map.html': 'map', 'broker.html': 'brokers' }[(location.pathname.split('/').pop() || '').toLowerCase()];
+  if (!KEY) return;
+  var t = setInterval(function () {
+    var f = window.companyFeatures;
+    if (!f) return;
+    if (f[KEY] === false) {
+      clearInterval(t);
+      try { alert('الميزة دي مقفولة من حساب الصيانة.'); } catch (e) {}
+      location.replace('index.html');
+    }
+  }, 400);
+  setTimeout(function () { clearInterval(t); }, 25000);
+})();
+</script>
+</body>
+</html>
+
+
+
+
+
