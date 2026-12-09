@@ -713,6 +713,7 @@ window.ROLE_PERMISSION_MAP = {
     chk_resale_delete: 'canDeleteResale',
     chk_rep_sales: 'canViewSalesReports',
     chk_sales_period: 'canSalesPeriod',
+    chk_lock_system: 'canLockSystem',
     chk_rep_cancel: 'canViewCancelReports',
     chk_fin_collections: 'canManageCollections',
     chk_fin_coll_surplus: 'canManageCollectionSurplus',
@@ -839,6 +840,7 @@ window.getDefaultPermissions = () => ({
     canManageCustomers: false,
     isTeamLeader: false,
     canManageSupport: false,
+    canLockSystem: false,
     canManageBoardRequests: false,
     canViewBoardRequests: false,
     canManageMap: false,
@@ -895,6 +897,22 @@ window.getDefaultPermissions = () => ({
         lab.after(l);
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+})();
+
+// خانة صلاحية: قفل النظام المؤقت (من لوحة الصيانة) — بيقفل النظام على كل الموظفين ما عدا الأدمن، ويتفتح بنفس الزرار
+(function addSystemLockCheck() {
+    const run = () => {
+        const base = document.getElementById('chk_sales_period') || document.getElementById('chk_sales_sell');
+        if (!base || document.getElementById('chk_lock_system')) return;
+        const lab = base.closest('label'); if (!lab) return;
+        const l = document.createElement('label');
+        l.className = lab.className;
+        l.title = 'قفل النظام مؤقتاً: زرار في لوحة الصيانة بيقفل النظام على كل الموظفين ما عدا الأدمن، ونفس الزرار بيفتحه. القفل مؤقت ومش بيمسح أي بيانات';
+        l.innerHTML = '<input type="checkbox" id="chk_lock_system" class="role-chk"> قفل النظام مؤقتاً (من لوحة الصيانة)';
+        lab.after(l);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+    setTimeout(run, 1500);
 })();
 
 // خانة صلاحية فلتر المدة في بروفايل السيلز (الشهر / ٣ شهور / ٦ شهور / السنة / مدى مخصص)
