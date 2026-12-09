@@ -25,11 +25,18 @@ export const formatLockTime = (iso) => {
 // قراءة حالة القفل. fromServer = true بتقرا من السيرفر الأول (عشان كاش المتصفح ميقولش مفتوح وهو مقفول).
 export async function readLock(fromServer) {
   if (fromServer) {
-    try { const s = await getDocFromServer(cfgRef()); return normLock(s.exists() ? s.data() : null); }
-    catch (e) { /* أوفلاين أو مرفوض: نكمل بالكاش */ }
+    try {
+      // قراءة السيرفر بمهلة: قناة Firestore في بعض المتصفحات بتعلّق القراءة المباشرة من السيرفر،
+      // ومن غير المهلة دي شاشة الصيانة كانت تفضل على "جاري التحميل" ومسار الدخول يتأخر.
+      const s = await Promise.race([
+        getDocFromServer(cfgRef()),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('aqari/lock-timeout')), 4000))
+      ]);
+      return normLock(s.exists() ? s.data() : null);
+    } catch (e) { /* ماردش في الوقت أو أوفلاين: نكمل بالقراءة العادية */ }
   }
-  const s = await getDoc(cfgRef());
-  return normLock(s.exists() ? s.data() : null);
+  try { const s = await getDoc(cfgRef()); return normLock(s.exists() ? s.data() : null); }
+  catch (e) { return null; }
 }
 
 // كتابة القفل أو فتحه. مفتاح واحد بس بيتكتب، وباقي وثيقة الإعدادات زي ما هي.
