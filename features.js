@@ -4315,7 +4315,7 @@ window.addEventListener('load', () => {
         if (typeof window.__counterRenderControl === 'function') window.__counterRenderControl(canCounterView);
         /* الكاش لو لسه ما اتأكدش من الشبكة وطلع «صفر متاح» على وحدات معروضة:
            بنكتب حالة انتظار ونطلب قراءة تصحيح واحدة بدل ما نطبع الصفر. */
-        const suspectZero = (availCount === 0 && window.__propsValidated === false);
+        const suspectZero = (availCount === 0 && window.__propsValidated !== true);
         if (suspectZero && !window.__pulseRevalidateFailed) {
             window.__pulseRevalidateOnce();
             setPulseText('pulseAvailCount', PULSE_PENDING, true);

@@ -74,10 +74,19 @@ const isCacheFresh = (entry) => {
     return !!entry && !!entry.timestamp && (Date.now() - entry.timestamp) < PROPERTIES_CACHE_TTL_MS;
 };
 
+/* نسخة الجلسة ممكن تكون اتكتبت من مخزن جزئي (مباع/محجوز بس، أو نتيجة قراءة فاشلة)،
+   وساعتها الهيدر والجدول بيقروا منها أرقام ناقصة للأبد لأن الدالة بترجع من الكاش
+   من غير أي قراءة. نسخة مفيهاش ولا وحدة من الحالات الافتراضية (متاح/معلق/تم الحجز)
+   مينفعش تبقى مرجع: بنعتبرها مش صالحة وبنقرأ من السيرفر. */
+const propsCacheUsable = (cached) => {
+    if (!cached || !Array.isArray(cached.data) || !cached.data.length) return false;
+    return cached.data.some(p => p && (p.status === 'متاح' || p.status === 'معلق' || p.status === 'تم الحجز'));
+};
+
 window.loadPropertiesFromCacheOrFirestore = async (forceRefresh = false) => {
     if (!forceRefresh) {
         const cached = readStorageCache(PROPERTIES_CACHE_KEY);
-        if (cached && Array.isArray(cached.data) && isCacheFresh(cached)) {
+        if (cached && Array.isArray(cached.data) && isCacheFresh(cached) && propsCacheUsable(cached)) {
             /* نسخة الجلسة كاش برضه: الهيدر ميعتبرهاش أرقام مؤكدة (updateDashboardPulse) */
             window.__propsValidated = false;
             window.dataStore = cached.data;
@@ -95,7 +104,15 @@ window.loadPropertiesFromCacheOrFirestore = async (forceRefresh = false) => {
         const soldProps = window.dataStore ? window.dataStore.filter(p => p.status === 'تم البيع') : [];
         window.dataStore = [...availableProps, ...soldProps];
         window.__propsDataTs = Date.now();
-        writeStorageCache(PROPERTIES_CACHE_KEY, { data: window.dataStore, timestamp: Date.now() });
+        /* قراءة السيرفر دي هي اللي بتأكد الأرقام للهيدر */
+        window.__propsValidated = true;
+        /* مينفعش نكتب نسخة جزئية في كاش الجلسة: قراءة رجعت من غير ولا وحدة متاحة/معلقة/محجوزة
+           كانت هي اللي بتسمّم الكاش وتخلي الهيدر يفضل صفر على وحدات معروضة. */
+        if (availableProps.length > 0) {
+            writeStorageCache(PROPERTIES_CACHE_KEY, { data: window.dataStore, timestamp: Date.now() });
+        } else if (readStorageCache(PROPERTIES_CACHE_KEY)) {
+            try { window.sessionStorage.removeItem(PROPERTIES_CACHE_KEY); } catch (e) {}
+        }
         if (typeof window.renderTable === 'function') window.renderTable();
         if (typeof window.renderTabs === 'function') window.renderTabs();
         return { source: 'firestore', count: window.dataStore.length };

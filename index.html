@@ -313,7 +313,7 @@
 </script>
 <script>
 /* حارس التحديث التلقائي: كل نشر جديد له رقم نسخة في version.json. لو الصفحة المفتوحة أقدم، بتتحدث لوحدها مرة واحدة عند الفتح (بدون مسح كاش)، ولو الصفحة مفتوحة من فترة بتظهر شريط تحديث. */
-window.__AQARI_BUILD = '0019060';
+window.__AQARI_BUILD = '20261211a';
 (function () {
     var B = window.__AQARI_BUILD, K = 'aqari_build_reload', last = Date.now();
     function go(nb) { var u = new URL(location.href); u.searchParams.set('_b', nb); u.searchParams.set('_t', String(Date.now())); location.replace(u.toString()); }
@@ -853,7 +853,9 @@ async function fetchAndCacheKey(key, target, meta) {
                 return buildSyntheticDocSnap(entry.id, entry.data, entry.exists, meta.col);
             } else {
                 const snap = await realFirestore.getDocs(target);
-                if (meta.col === "properties") window.__propsValidated = true;
+                /* العلامة دي معناها «الأرقام جت من قراءة سيرفر مؤكدة»، فمتتحددش على قراءة
+                   المباع/المحجوز بس (نفس الكولكشن، استعلام تاني) وإلا الهيدر يطبع صفر واثق. */
+                if (meta.col === "properties" && String(key).indexOf('متاح') !== -1) window.__propsValidated = true;
                 logRadar(meta.col, snap.size || 1, "getDocs", false);
                 const docsArr = [];
                 snap.forEach(d => docsArr.push({ id: d.id, data: sanitizeForCache(d.data()) }));
@@ -1484,7 +1486,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=0019060">
+<link rel="stylesheet" href="style.css?v=20261211a">
 <style>
    /* تحسين جودة الخطوط والقراءة + خلفية لايت مود دافئة ومريحة للعين */
     body { 
@@ -1805,20 +1807,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         display: inline-block !important;
     }
 </style>
-    <script src="excel_style.js?v=0019060"></script>
-    <script src="state.js?v=0019060"></script>
-    <script src="ui.js?v=0019060"></script>
+    <script src="excel_style.js?v=20261211a"></script>
+    <script src="state.js?v=20261211a"></script>
+    <script src="ui.js?v=20261211a"></script>
     
-    <script type="module" src="inventory.js?v=0019060"></script>
+    <script type="module" src="inventory.js?v=20261211a"></script>
     
-    <script type="module" src="reports.js?v=0019060"></script>
+    <script type="module" src="reports.js?v=20261211a"></script>
     
     
-    <script type="module" src="plans_guard.js?v=0019060"></script>
-    <script type="module" src="building_import.js?v=0019060"></script>
+    <script type="module" src="plans_guard.js?v=20261211a"></script>
+    <script type="module" src="building_import.js?v=20261211a"></script>
     <script>
 /* تحميل موديولات التطبيق بإصدار البيلد نفسه: قبل كده كانت مثبتة على أرقام ثابتة
-   (auth.js?v=0019060 ...) فالتحديث مكنش بيوصل للمتصفحات اللي عندها نسخة قديمة في الكاش. */
+   (auth.js?v=20261211a ...) فالتحديث مكنش بيوصل للمتصفحات اللي عندها نسخة قديمة في الكاش. */
 (function () {
     var B = window.__AQARI_BUILD || '1';
     ['auth.js', 'admin.js', 'finance.js', 'features.js'].forEach(function (f) {
@@ -1829,9 +1831,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 })();
 </script>
-    <script type="module" src="brokers.js?v=0019060"></script>
+    <script type="module" src="brokers.js?v=20261211a"></script>
 
-<link rel="stylesheet" href="tailwind.css?v=0019060">
+<link rel="stylesheet" href="tailwind.css?v=20261211a">
 </head>
 <!-- تغيير الخلفية للون رصاصي مريح للعين -->
 <body class="bg-[#f8fafc] text-right font-sans text-slate-800">
