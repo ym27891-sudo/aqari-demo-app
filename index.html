@@ -313,7 +313,7 @@
 </script>
 <script>
 /* حارس التحديث التلقائي: كل نشر جديد له رقم نسخة في version.json. لو الصفحة المفتوحة أقدم، بتتحدث لوحدها مرة واحدة عند الفتح (بدون مسح كاش)، ولو الصفحة مفتوحة من فترة بتظهر شريط تحديث. */
-window.__AQARI_BUILD = '5b230ac';
+window.__AQARI_BUILD = '17504df';
 (function () {
     var B = window.__AQARI_BUILD, K = 'aqari_build_reload', last = Date.now();
     function go(nb) { var u = new URL(location.href); u.searchParams.set('_b', nb); u.searchParams.set('_t', String(Date.now())); location.replace(u.toString()); }
@@ -625,89 +625,66 @@ function readStaleCacheEntry(key, colName) {
     } catch (e) { return null; }
 }
 
-/* فهرس مفاتيح الكاش: كل مفتاح ووقته وحجمه من الفهرس بس، ومفيش أي قراءة لقيمة مفتاح
-   في المسار الساخن. الفهرس بيتحفظ من غير تمشيط، ولو مساحته ما ساعدتش بنشيل الأقدم
-   من الفهرس نفسه. سقف إجمالي للكاش عشان ما نرجعش للكوتا تاني. */
+/* فهرس مفاتيح الكاش: بدل ما التخزين يمتلي ونقرأ قيمة كل مفتاح كاش (مئات الكيلوبايتات لكل واحد)
+   عشان نعرف الأقدم، بنحتفظ بجدول صغير: مفتاح -> وقت الكتابة. التمشيط الكامل بيفضل كخطة بديلة
+   مرة واحدة بس لو الفهرس مش موجود (كاش قديم من نسخة قبل التحديث). */
 const CACHE_INDEX_KEY = "aqari_fcache_index_v3";
-const CACHE_CAP_BYTES = 2500000; // سقف الكاش كله (حروف)؛ الأقدم بيتشال أول ما نعديه
-let __cacheIdx = null;
-let __cacheIdxTotal = 0;
 function readCacheIndex() {
-    if (__cacheIdx) return __cacheIdx;
-    let o = {};
     try {
         const raw = localStorage.getItem(CACHE_INDEX_KEY);
-        const parsed = raw ? JSON.parse(raw) : null;
-        if (parsed && typeof parsed === "object") o = parsed;
-    } catch (e) { o = {}; }
-    __cacheIdx = o;
-    __cacheIdxTotal = 0;
-    for (const k in o) { if (o[k] && o[k].s) __cacheIdxTotal += o[k].s; }
-    return __cacheIdx;
+        const o = raw ? JSON.parse(raw) : null;
+        return (o && typeof o === "object") ? o : {};
+    } catch (e) { return {}; }
 }
-/* بيشيل الأقدم من الفهرس لحد ما الإجمالي يبقى <= limit. من غير أي قراءة لقيم المفاتيح. */
-function evictTo(limit, exceptKey) {
-    const idx = readCacheIndex();
-    if (__cacheIdxTotal <= limit) return 0;
-    const items = [];
-    for (const k in idx) {
-        if (k.indexOf(CACHE_PREFIX) !== 0 || k === exceptKey) continue;
-        items.push({ k: k, t: (idx[k] && idx[k].t) || 0, s: (idx[k] && idx[k].s) || 0 });
-    }
-    items.sort(function (a, b) { return a.t - b.t; });
-    let removed = 0;
-    for (let i = 0; i < items.length && __cacheIdxTotal > limit; i++) {
-        try { localStorage.removeItem(items[i].k); } catch (e) {}
-        __cacheIdxTotal -= items[i].s;
-        delete idx[items[i].k];
-        removed++;
-    }
-    return removed;
+function writeCacheIndex(o) {
+    try { localStorage.setItem(CACHE_INDEX_KEY, JSON.stringify(o)); } catch (e) {}
 }
-function writeCacheIndex() {
-    for (let attempt = 0; attempt < 3; attempt++) {
-        try { localStorage.setItem(CACHE_INDEX_KEY, JSON.stringify(__cacheIdx)); return true; } catch (e) {}
-        if (!evictTo(__cacheIdxTotal - 2048, null)) break;
-    }
-    return false;
-}
-function noteCacheKey(k, t, size) {
-    const idx = readCacheIndex();
-    const prev = (idx[k] && idx[k].s) || 0;
-    idx[k] = { t: t || Date.now(), s: size || 0 };
-    __cacheIdxTotal += (size || 0) - prev;
-    writeCacheIndex();
-}
-function dropCacheKey(k) {
-    try { localStorage.removeItem(k); } catch (e) {}
-    const idx = readCacheIndex();
-    if (idx[k]) { __cacheIdxTotal -= (idx[k].s || 0); delete idx[k]; writeCacheIndex(); }
-}
-/* تنضيف لمرة واحدة عند الإقلاع: أي مفتاح كاش مش في الفهرس (مخلفات نسخة قديمة)
-   بيتشال باسمه وبس، من غير قراءة قيمته. */
-function pruneOrphanCache() {
+function noteCacheKey(k, t) {
     try {
         const idx = readCacheIndex();
-        const orphans = [];
-        for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i);
-            if (!k || k.indexOf(CACHE_PREFIX) !== 0) continue;
-            if (!idx[k]) orphans.push(k);
-        }
-        for (let j = 0; j < orphans.length; j++) { try { localStorage.removeItem(orphans[j]); } catch (e) {} }
+        idx[k] = t || Date.now();
+        writeCacheIndex(idx);
     } catch (e) {}
 }
+function evictOldCache(exceptKey) {
+    try {
+        var idx = readCacheIndex();
+        var items = [];
+        for (var k in idx) {
+            if (!k || k.indexOf(CACHE_PREFIX) !== 0 || k === exceptKey) continue;
+            items.push({ k: k, t: idx[k] || 0 });
+        }
+        if (!items.length) {
+            for (var i = 0; i < localStorage.length; i++) {
+                var k2 = localStorage.key(i);
+                if (!k2 || k2.indexOf(CACHE_PREFIX) !== 0 || k2 === exceptKey) continue;
+                var raw = localStorage.getItem(k2) || "";
+                var m = raw.slice(-160).match(/"t":([0-9]{10,})/g);
+                var t2 = (m && m.length) ? (parseInt(m[m.length - 1].slice(4), 10) || 0) : 0;
+                items.push({ k: k2, t: t2 });
+                idx[k2] = t2;
+            }
+            if (items.length) writeCacheIndex(idx);
+        }
+        items.sort(function (a, b) { return a.t - b.t; });
+        var n = Math.max(1, Math.ceil(items.length / 4));
+        for (var j = 0; j < n && j < items.length; j++) {
+            try { localStorage.removeItem(items[j].k); } catch (e2) {}
+            delete idx[items[j].k];
+        }
+        if (n) writeCacheIndex(idx);
+        return items.length;
+    } catch (e) { return 0; }
+}
+
 function safeSetItem(k, v) {
-    readCacheIndex(); // لازم الأول: الإجمالي بيتحسب من الفهرس، ولو كان صفر بيتحوّل لمسح كامل
-    const size = v ? v.length : 0;
-    if (__cacheIdxTotal + size > CACHE_CAP_BYTES) { evictTo(Math.max(0, CACHE_CAP_BYTES - size), k); writeCacheIndex(); }
     try { localStorage.setItem(k, v); return true; } catch (e) {}
-    // محاولة واحدة زيادة بس، بعد تفريغ مساحة كافية من الفهرس
-    evictTo(Math.max(0, __cacheIdxTotal - size), k);
-    writeCacheIndex();
-    try { localStorage.setItem(k, v); return true; } catch (e2) {}
-    // فشلت: المدخل بيتشال ونكمل. مفيش ٤ محاولات ولا تمشيط.
-    dropCacheKey(k);
+    for (var i = 0; i < 4; i++) {
+        var left = evictOldCache(k);
+        try { localStorage.setItem(k, v); return true; } catch (e2) {}
+        if (!left) break;
+    }
+    try { localStorage.removeItem(k); } catch (e3) {}
     return false;
 }
 
@@ -1474,7 +1451,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=5b230ac">
+<link rel="stylesheet" href="style.css?v=17504df">
 <style>
    /* تحسين جودة الخطوط والقراءة + خلفية لايت مود دافئة ومريحة للعين */
     body { 
@@ -1795,20 +1772,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         display: inline-block !important;
     }
 </style>
-    <script src="excel_style.js?v=5b230ac"></script>
-    <script src="state.js?v=5b230ac"></script>
-    <script src="ui.js?v=5b230ac"></script>
+    <script src="excel_style.js?v=17504df"></script>
+    <script src="state.js?v=17504df"></script>
+    <script src="ui.js?v=17504df"></script>
     
-    <script type="module" src="inventory.js?v=5b230ac"></script>
+    <script type="module" src="inventory.js?v=17504df"></script>
     
-    <script type="module" src="reports.js?v=5b230ac"></script>
+    <script type="module" src="reports.js?v=17504df"></script>
     
     
-    <script type="module" src="plans_guard.js?v=5b230ac"></script>
-    <script type="module" src="building_import.js?v=5b230ac"></script>
+    <script type="module" src="plans_guard.js?v=17504df"></script>
+    <script type="module" src="building_import.js?v=17504df"></script>
     <script>
 /* تحميل موديولات التطبيق بإصدار البيلد نفسه: قبل كده كانت مثبتة على أرقام ثابتة
-   (auth.js?v=5b230ac ...) فالتحديث مكنش بيوصل للمتصفحات اللي عندها نسخة قديمة في الكاش. */
+   (auth.js?v=17504df ...) فالتحديث مكنش بيوصل للمتصفحات اللي عندها نسخة قديمة في الكاش. */
 (function () {
     var B = window.__AQARI_BUILD || '1';
     ['auth.js', 'admin.js', 'finance.js', 'features.js'].forEach(function (f) {
@@ -1819,9 +1796,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 })();
 </script>
-    <script type="module" src="brokers.js?v=5b230ac"></script>
+    <script type="module" src="brokers.js?v=17504df"></script>
 
-<link rel="stylesheet" href="tailwind.css?v=5b230ac">
+<link rel="stylesheet" href="tailwind.css?v=17504df">
 </head>
 <!-- تغيير الخلفية للون رصاصي مريح للعين -->
 <body class="bg-[#f8fafc] text-right font-sans text-slate-800">
