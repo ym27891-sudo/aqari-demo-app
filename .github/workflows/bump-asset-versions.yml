@@ -1,0 +1,58 @@
+name: Bump asset versions
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bump-asset-versions
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    if: "!contains(github.event.head_commit.message, '[skip bump]')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rewrite version query strings
+        run: |
+          cat > /tmp/bump.mjs <<'NODE'
+          import fs from 'node:fs';
+          const id = (process.env.GITHUB_SHA || '').slice(0, 7);
+          if (!/^[0-9a-f]{7}$/.test(id)) {
+            console.log('skip: no usable sha (' + id + ')');
+            process.exit(0);
+          }
+          const touched = [];
+          for (const f of fs.readdirSync('.').filter((n) => n.endsWith('.html'))) {
+            const before = fs.readFileSync(f, 'utf8');
+            const after = before
+              .replace(/([?&]v=)[A-Za-z0-9._-]+/g, (m, p) => p + id)
+              .replace(/(__AQARI_BUILD\s*=\s*')[^']*(')/g, '$1' + id + '$2');
+            if (after !== before) {
+              fs.writeFileSync(f, after);
+              touched.push(f);
+            }
+          }
+          if (fs.existsSync('version.json')) {
+            const before = fs.readFileSync('version.json', 'utf8');
+            const after = before.replace(/("build"\s*:\s*")[^"]*(")/, '$1' + id + '$2');
+            if (after !== before) {
+              fs.writeFileSync('version.json', after);
+              touched.push('version.json');
+            }
+          }
+          console.log('bumped to ' + id + ' in: ' + (touched.join(', ') || 'nothing'));
+          NODE
+          node /tmp/bump.mjs
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "nothing to commit"; exit 0; fi
+          git commit -m "Bump asset versions to ${GITHUB_SHA:0:7} [skip bump]"
+          git push
