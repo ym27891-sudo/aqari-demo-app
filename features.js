@@ -4230,6 +4230,43 @@ window.addEventListener('load', () => {
         if (txt) txt.innerText = mt + tt;
     };
 
+    /* 🚦 الهيدر ممنوع ينطق صفر وهو مش متأكد:
+       - مفيش وحدات محمّلة خالص → حالة انتظار (…) بدل أصفار واثقة.
+       - في وحدات معروضة بس ولا واحدة «متاح» والبيانات جاية من كاش لسه ما اتأكدش
+         من الشبكة → حالة انتظار + قراءة تصحيح واحدة، لأن ده بالظبط الشكل اللي
+         بيطلع لما بروفايل فيه كاش قديم/ناقص: جدول مليان و«المتاح للبيع 0» فوقه،
+         والقارئ بيفهمها إن النظام بايظ. الصفوف بتيجي من مسار تاني فمش بتحرس الأرقام. */
+    const PULSE_PENDING = '…';
+    const setPulseText = (id, text, pending) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.innerText = text;
+        if (pending) { try { el.setAttribute('title', 'جاري تحميل الأرقام…'); } catch (e) {} }
+        else { try { el.removeAttribute('title'); } catch (e) {} }
+    };
+    /* لو قراءة التأكيد فشلت (جهاز مش واصل للسيرفر) الحالة ما تفضلش (…) للأبد:
+       بنستقر على أرقام محفوظة مع علامة (≈) وعنوان بيقول إنها من آخر تحديث ناجح. */
+    const PULSE_SETTLE_MS = 8000;
+    window.__pulseRevalidateOnce = () => {
+        if (window.__pulseRevalidated) return;
+        window.__pulseRevalidated = true;
+        const settle = () => {
+            if (window.__pulseRevalidateFailed) return;
+            window.__pulseRevalidateFailed = true;
+            try { window.updateDashboardPulse(); } catch (e) {}
+        };
+        setTimeout(settle, PULSE_SETTLE_MS);
+        setTimeout(() => {
+            try {
+                if (typeof window.loadPropertiesFromCacheOrFirestore !== 'function') { settle(); return; }
+                window.loadPropertiesFromCacheOrFirestore(true).then(() => {
+                    window.__pulseRevalidateFailed = false;
+                    try { window.updateDashboardPulse(); } catch (e) {}
+                }).catch(settle);
+            } catch (e) { settle(); }
+        }, 0);
+    };
+
     window.updateDashboardPulse = () => {
         const topHeader = document.getElementById('premiumDashboardHeader');
         const pulseDiv = document.getElementById('pulseDashboard');
@@ -4237,7 +4274,14 @@ window.addEventListener('load', () => {
         const adminToggle = document.getElementById('adminStatsToggleWrapper');
         const adminCheckbox = document.getElementById('showStatsToSalesToggle');
 
-        if (!window.dataStore || window.dataStore.length === 0) return;
+        if (!window.dataStore || window.dataStore.length === 0) {
+            // مفيش داتا خالص: حالة انتظار، مش أصفار. أول ما الوحدات توصل الدالة بتتنادى تاني.
+            setPulseText('pulseAvailCount', PULSE_PENDING, true);
+            setPulseText('pulseAvailValue', PULSE_PENDING, true);
+            setPulseText('pulseMonthSales', PULSE_PENDING, true);
+            setPulseText('pulseBurnRate', PULSE_PENDING, true);
+            return;
+        }
 
         let availCount = 0, availValue = 0, monthSales = 0;
         const now = new Date();
@@ -4269,10 +4313,32 @@ window.addEventListener('load', () => {
             if (lbl0) lbl0.innerText = 'المتاح للبيع:';
         }
         if (typeof window.__counterRenderControl === 'function') window.__counterRenderControl(canCounterView);
-        if (document.getElementById('pulseAvailCount')) document.getElementById('pulseAvailCount').innerText = shownCount;
-        if (document.getElementById('pulseAvailValue')) document.getElementById('pulseAvailValue').innerText = (shownValue > 0 ? Math.round(shownValue).toLocaleString('en-US') : '0') + ' ج';
-        if (document.getElementById('pulseMonthSales')) document.getElementById('pulseMonthSales').innerText = monthSales;
-        if (document.getElementById('pulseBurnRate')) document.getElementById('pulseBurnRate').innerText = burnRate + '%';
+        /* الكاش لو لسه ما اتأكدش من الشبكة وطلع «صفر متاح» على وحدات معروضة:
+           بنكتب حالة انتظار ونطلب قراءة تصحيح واحدة بدل ما نطبع الصفر. */
+        const suspectZero = (availCount === 0 && window.__propsValidated === false);
+        if (suspectZero && !window.__pulseRevalidateFailed) {
+            window.__pulseRevalidateOnce();
+            setPulseText('pulseAvailCount', PULSE_PENDING, true);
+            setPulseText('pulseAvailValue', PULSE_PENDING, true);
+            setPulseText('pulseMonthSales', PULSE_PENDING, true);
+            setPulseText('pulseBurnRate', PULSE_PENDING, true);
+        } else if (suspectZero && window.__pulseRevalidateFailed) {
+            /* تعذّر التأكيد: أرقام محفوظة بعلامة ≈ بدل (…) نهائي أو صفر واثق */
+            const cachedTitle = 'أرقام محفوظة من آخر تحديث ناجح — تعذّر تحديثها من السيرفر الآن';
+            setPulseText('pulseAvailCount', '≈' + shownCount, true);
+            setPulseText('pulseAvailValue', '≈' + (shownValue > 0 ? Math.round(shownValue).toLocaleString('en-US') : '0') + ' ج', true);
+            setPulseText('pulseMonthSales', '≈' + monthSales, true);
+            setPulseText('pulseBurnRate', '≈' + burnRate + '%', true);
+            ['pulseAvailCount','pulseAvailValue','pulseMonthSales','pulseBurnRate'].forEach(function (id) {
+                const el = document.getElementById(id);
+                if (el) { try { el.setAttribute('title', cachedTitle); } catch (e) {} }
+            });
+        } else {
+            setPulseText('pulseAvailCount', shownCount, false);
+            setPulseText('pulseAvailValue', (shownValue > 0 ? Math.round(shownValue).toLocaleString('en-US') : '0') + ' ج', false);
+            setPulseText('pulseMonthSales', monthSales, false);
+            setPulseText('pulseBurnRate', burnRate + '%', false);
+        }
 
         // فحص الصلاحية من كل المصادر الممكنة (المدير، أو صلاحية التحليلات، أو صلاحية التقارير، أو تفعيل إظهار للسيلز)
         const roleObj = (window.customRolesStore || []).find(r => r && (r.name === window.currentUserRole || r.roleName === window.currentUserRole || r.id === window.currentUserRole));
@@ -8189,6 +8255,7 @@ window.revalidateReportMonths = async (months, options = {}) => {
     if (results.some(r => r && r.ok) && typeof window.updateReportData === 'function') window.updateReportData();
     return results;
 };
+
 
 
 

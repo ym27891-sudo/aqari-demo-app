@@ -78,6 +78,8 @@ window.loadPropertiesFromCacheOrFirestore = async (forceRefresh = false) => {
     if (!forceRefresh) {
         const cached = readStorageCache(PROPERTIES_CACHE_KEY);
         if (cached && Array.isArray(cached.data) && isCacheFresh(cached)) {
+            /* نسخة الجلسة كاش برضه: الهيدر ميعتبرهاش أرقام مؤكدة (updateDashboardPulse) */
+            window.__propsValidated = false;
             window.dataStore = cached.data;
             window.__propsDataTs = Number(cached.timestamp) || 0;
             if (typeof window.renderTable === 'function') window.renderTable();
@@ -1417,3 +1419,4 @@ window.logout = () => signOut(auth).then(() => { window.isListenersAttached = fa
     new MutationObserver(prefill).observe(document.documentElement, { childList: true, subtree: true });
     prefill();
 })();
+

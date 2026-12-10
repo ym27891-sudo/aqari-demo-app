@@ -590,6 +590,34 @@ function buildSyntheticQuerySnap(docsList, colName = "") {
     };
 }
 
+/* بصمة نسخة الكاش: المدخل اللي اتكتب بنسخة الكاش الحالية بس هو اللي بنثق فيه.
+   مدخل قديم (من غير البصمة) أو مش متسق مع فلتر الحالة اللي في اسمه مستحيل يكون
+   نتيجة الاستعلام ده، فبنعامله كأنه مش موجود: أول قراءة تيجي من الشبكة زي أي كاش
+   فاضي — نفس القراءة اللي كانت هتحصل لو الكاش مكانش موجود، يعني مفيش قراءة زيادة.
+   (السبب: بروفايل فيه كاش من نسخة قديمة كان بيترسم منه جدول ناقص، والأرقام فوقه
+   بتطلع أصفار واثقة ومحدش بيرجع يقرأ من الشبكة.) */
+const CACHE_ENTRY_V = 1;
+function cacheEntryTrusted(key, parsed) {
+    try {
+        if (!parsed) return false;
+        if (parsed.v !== CACHE_ENTRY_V) return false;
+        if (parsed.isDoc) return true;
+        if (!Array.isArray(parsed.docs)) return false;
+        if (!parsed.docs.length) return true;
+        const m = String(key).match(/w:statusin(\[[^\]]*\])/);
+        if (!m) return true;
+        let allowed = null;
+        try { allowed = JSON.parse(m[1]); } catch (e) { allowed = null; }
+        if (!Array.isArray(allowed) || !allowed.length) return true;
+        for (let i = 0; i < parsed.docs.length; i++) {
+            const d = parsed.docs[i];
+            const st = d && d.data ? d.data.status : null;
+            if (st && allowed.indexOf(st) !== -1) return true;
+        }
+        return false;
+    } catch (e) { return true; }
+}
+
 function readCacheEntry(key, colName) {
     try {
         const raw = localStorage.getItem(CACHE_PREFIX + key);
@@ -599,6 +627,7 @@ function readCacheEntry(key, colName) {
         if (Date.now() - parsed.t > CACHE_TTL_MS) return null;
         const stamps = getLocalStamps();
         if (colName && stamps[colName] && parsed.t < stamps[colName]) return null;
+        if (!cacheEntryTrusted(key, parsed)) return null;
         return parsed;
     } catch (e) { return null; }
 }
@@ -621,6 +650,7 @@ function readStaleCacheEntry(key, colName) {
         if (!parsed || !parsed.t) return null;
         const stamps = getLocalStamps();
         if (colName && stamps[colName] && parsed.t < stamps[colName]) return null;
+        if (!cacheEntryTrusted(key, parsed)) return null;
         return parsed;
     } catch (e) { return null; }
 }
@@ -690,7 +720,7 @@ function safeSetItem(k, v) {
 
 function writeCacheEntry(key, colName, payload) {
     try {
-        const entry = { ...payload, t: Date.now(), col: colName };
+        const entry = { ...payload, t: Date.now(), col: colName, v: CACHE_ENTRY_V };
         if (safeSetItem(CACHE_PREFIX + key, JSON.stringify(entry))) noteCacheKey(CACHE_PREFIX + key, entry.t);
     } catch (e) {}
 }
@@ -823,6 +853,7 @@ async function fetchAndCacheKey(key, target, meta) {
                 return buildSyntheticDocSnap(entry.id, entry.data, entry.exists, meta.col);
             } else {
                 const snap = await realFirestore.getDocs(target);
+                if (meta.col === "properties") window.__propsValidated = true;
                 logRadar(meta.col, snap.size || 1, "getDocs", false);
                 const docsArr = [];
                 snap.forEach(d => docsArr.push({ id: d.id, data: sanitizeForCache(d.data()) }));
@@ -1185,6 +1216,7 @@ export async function getDocs(target) {
     const key = meta.key;
     const cached = readCacheEntry(key, meta.col);
     if (cached && !cached.isDoc) {
+        if (meta.col === "properties") window.__propsValidated = false;
         logRadar(meta.col, (cached.docs && cached.docs.length) || 1, "cache_hit", true);
         return buildSyntheticQuerySnap(cached.docs, meta.col);
     }
@@ -1192,6 +1224,7 @@ export async function getDocs(target) {
     if (SWR_COLS[meta.col] && swrEnabled()) {
         const stale = readStaleCacheEntry(key, meta.col);
         if (stale && !stale.isDoc && Array.isArray(stale.docs) && stale.docs.length) {
+            if (meta.col === "properties" && window.__propsValidated !== true) window.__propsValidated = false;
             logRadar(meta.col, stale.docs.length, "cache_stale", true);
             const staleSnap = buildSyntheticQuerySnap(stale.docs, meta.col);
             try { fetchAndCacheKey(key, target, meta).catch(function () {}); } catch (e) {}
@@ -5028,6 +5061,7 @@ html:not(.dark):not(.ow) #adminReportModal #reportTableWrap thead th:first-child
 </script>
 </body>
 </html>
+
 
 
 
