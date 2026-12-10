@@ -28,6 +28,7 @@ jobs:
             process.exit(0);
           }
           const assetV = /((?:[A-Za-z0-9_.-]+\.(?:js|css))[?&]v=)[A-Za-z0-9._-]+/g;
+          const stampV = /([?&]v=)\d{8}[a-z]\b/g;
           const buildVar = /(__AQARI_BUILD\s*=\s*')[^']*(')/g;
           const touched = [];
           function walk(dir) {
@@ -37,7 +38,7 @@ jobs:
               if (e.isDirectory()) { walk(p); continue; }
               if (!/\.(html|js)$/i.test(e.name)) continue;
               const before = fs.readFileSync(p, 'utf8');
-              let after = before.replace(assetV, (m, pre) => pre + id);
+              let after = before.replace(assetV, (m, pre) => pre + id).replace(stampV, (m, pre) => pre + id);
               if (/\.html$/i.test(e.name)) after = after.replace(buildVar, '$1' + id + '$2');
               if (after !== before) {
                 fs.writeFileSync(p, after);
