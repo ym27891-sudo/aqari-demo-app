@@ -28,7 +28,7 @@ jobs:
             process.exit(0);
           }
           const assetV = /((?:[A-Za-z0-9_.-]+\.(?:js|css))[?&]v=)[A-Za-z0-9._-]+/g;
-          const stampV = /([?&]v=)\d{8}[a-z]\b/g;
+          const stampV = /([?&]v=)(?:\d{8}[a-z]|[0-9a-f]{7})\b/g;
           const buildVar = /(__AQARI_BUILD\s*=\s*')[^']*(')/g;
           const touched = [];
           function walk(dir) {
