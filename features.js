@@ -1,6 +1,26 @@
     import { db, auth } from './firebase-config.js';
     import { collection, addDoc, updateDoc, doc, deleteDoc, setDoc, serverTimestamp, writeBatch, onSnapshot, getDoc, getDocs, query, where, runTransaction, Timestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
+    /* اسم الموظف في سجلات النشاطات: الوثائق القديمة فيها القيمة الحرفية "undefined" أو
+       "undefined (employee)"، وساعات فاضية. بنعرضها "مجهول" بدل الكلمة نفسها.
+       عرض بس — مفيش أي تعديل على الوثائق المخزنة. */
+    window.auditActorLabel = window.auditActorLabel || function (v) {
+        var s = (v === null || v === undefined) ? '' : String(v).trim();
+        if (!s) return 'مجهول';
+        if (/^(undefined|null|nan)(\s*\([^)]*\))?$/i.test(s)) return 'مجهول';
+        return s;
+    };
+    window.auditActorPick = window.auditActorPick || function () {
+        for (var i = 0; i < arguments.length; i++) {
+            var v = arguments[i];
+            var s = (v === null || v === undefined) ? '' : String(v).trim();
+            if (!s) continue;
+            if (/^(undefined|null|nan)$/i.test(s)) continue;
+            return s;
+        }
+        return '';
+    };
+
     // helper: escape text before inserting into innerHTML to mitigate XSS
     window.escapeHtml = (unsafe) => {
         if (unsafe === null || unsafe === undefined) return '';
@@ -2802,7 +2822,7 @@
                 else if (log.action.includes('إلغاء')) { iconColor = 'bg-red-500'; icon = '❌'; }
                 else if (log.action.includes('تعديل')) { iconColor = 'bg-amber-500'; icon = '✏️'; }
 
-                html += `<div class="relative"><div class="absolute -right-[23px] top-1 w-4 h-4 rounded-full ${iconColor} border-2 border-white shadow-sm flex items-center justify-center text-[8px]">${icon}</div><div class="bg-white p-3 rounded-lg border border-slate-100 shadow-sm"><div class="flex justify-between items-start mb-1"><span class="font-black text-navy text-[11px]">${window.escapeHtml(log.agentName)}</span><span class="text-[9px] text-slate-400 eng-num" dir="ltr">${dateStr}</span></div><span class="inline-block bg-slate-100 text-slate-600 px-2 py-0.5 rounded text-[9px] font-bold mb-1">${window.escapeHtml(log.action)}</span><p class="text-[10px] text-slate-500 font-bold leading-relaxed">${window.escapeHtml(log.details)}</p></div></div>`;
+                html += `<div class="relative"><div class="absolute -right-[23px] top-1 w-4 h-4 rounded-full ${iconColor} border-2 border-white shadow-sm flex items-center justify-center text-[8px]">${icon}</div><div class="bg-white p-3 rounded-lg border border-slate-100 shadow-sm"><div class="flex justify-between items-start mb-1"><span class="font-black text-navy text-[11px]">${window.escapeHtml(window.auditActorLabel(log.agentName))}</span><span class="text-[9px] text-slate-400 eng-num" dir="ltr">${dateStr}</span></div><span class="inline-block bg-slate-100 text-slate-600 px-2 py-0.5 rounded text-[9px] font-bold mb-1">${window.escapeHtml(log.action)}</span><p class="text-[10px] text-slate-500 font-bold leading-relaxed">${window.escapeHtml(log.details)}</p></div></div>`;
             });
             html += '</div>'; 
             container.innerHTML = html;
@@ -3438,8 +3458,8 @@ window.logSecretAudit = async (actionTitle, detailsText) => {
         window._lastAuditMsgText = sig;
         window._lastAuditMsgTime = nowMs;
 
-        const actorName = window.currentAgentName || window.currentUserEmail || auth?.currentUser?.email || 'مستخدم النظام';
-        const actorRole = window.currentUserRole || 'sales';
+        const actorName = window.auditActorPick(window.currentAgentName, window.currentUserEmail, auth?.currentUser?.email) || 'مستخدم النظام';
+        const actorRole = window.auditActorPick(window.currentUserRole) || 'sales';
 
         await addDoc(collection(db, 'audit_logs'), {
             agentName: `${actorName} (${actorRole})`,
@@ -3549,7 +3569,7 @@ window.filterAuditLogsUI = () => {
 
         return `
             <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
-                <td class="p-3 font-black text-navy dark:text-white whitespace-nowrap">👤 ${window.escapeHtml(log.agentName || 'مجهول')}</td>
+                <td class="p-3 font-black text-navy dark:text-white whitespace-nowrap">👤 ${window.escapeHtml(window.auditActorLabel(log.agentName))}</td>
                 <td class="p-3 whitespace-nowrap"><span class="px-2.5 py-1 rounded-lg border text-[10px] font-black ${badgeCls}">${window.escapeHtml(log.action || '-')}</span></td>
                 <td class="p-3 font-bold text-slate-700 dark:text-slate-200 leading-relaxed">${window.escapeHtml(log.details || '-')}</td>
                 <td class="p-3 text-left eng-num text-[11px] text-slate-500 whitespace-nowrap" dir="ltr">${dateStr}</td>

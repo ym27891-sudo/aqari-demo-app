@@ -1,4 +1,25 @@
 // admin.js
+
+/* اسم الموظف في سجلات النشاطات: الوثائق القديمة فيها القيمة الحرفية "undefined" أو
+   "undefined (employee)"، وساعات فاضية. بنعرضها "مجهول" بدل الكلمة نفسها.
+   عرض بس — مفيش أي تعديل على الوثائق المخزنة. */
+window.auditActorLabel = window.auditActorLabel || function (v) {
+    var s = (v === null || v === undefined) ? '' : String(v).trim();
+    if (!s) return 'مجهول';
+    if (/^(undefined|null|nan)(\s*\([^)]*\))?$/i.test(s)) return 'مجهول';
+    return s;
+};
+
+window.auditActorPick = window.auditActorPick || function () {
+    for (var i = 0; i < arguments.length; i++) {
+        var v = arguments[i];
+        var s = (v === null || v === undefined) ? '' : String(v).trim();
+        if (!s) continue;
+        if (/^(undefined|null|nan)$/i.test(s)) continue;
+        return s;
+    }
+    return '';
+};
 import('./commission_effective.js').catch(() => {});
 import { db, auth } from './firebase-config.js';
 import { collection, addDoc, updateDoc, doc, deleteDoc, serverTimestamp, query, orderBy, limit, onSnapshot, where, writeBatch, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
@@ -403,24 +424,7 @@ window.currentCancelArea = null;
 window.currentCancelSales = null;
 window.currentCancelBuyer = null;
 
-window.__resetCancelModalTexts = () => {
-    const _m = document.getElementById('cancelReasonModal');
-    if (!_m) return;
-    try {
-        const _h = _m.querySelector('h3, h2');
-        if (_h) _h.textContent = 'تأكيد الإلغاء';
-        const _ok = _m.querySelector('button[onclick*="confirmCancelStatus"]');
-        if (_ok) _ok.textContent = 'إلغاء الوحدة';
-        const _ph = document.getElementById('cancelReasonInput');
-        if (_ph) _ph.placeholder = 'سبب الإلغاء...';
-        const _hint = _m.querySelector('#reopenHintLine');
-        if (_hint) _hint.style.display = 'none';
-    } catch (_e) {}
-};
-
 window.resetPropertyStatusFromReport = (id, code, area, sales, buyer) => {
-    window.currentCancelTargetStatus = null;
-    if (window.__resetCancelModalTexts) window.__resetCancelModalTexts();
     window.currentCancelId = id;
     window.currentCancelCode = code;
     window.currentCancelArea = area;
@@ -451,15 +455,7 @@ window.editSalesNameByAdmin = async (id, currentName) => {
 };
 
 window.confirmCancelStatus = async () => {
-    const _isReopenPath = !!window.currentCancelTargetStatus;
-    const _permsNow = window.myPermissions || {};
-    const _isAdminNow = window.currentUserRole === 'admin';
-    const _reopenAllowed = _isAdminNow || !!_permsNow.canReopenSoldUnit || (window.currentCancelTargetStatus === 'متاح' && !!_permsNow.canCancelStatus);
-    const _actionAllowed = _isReopenPath ? _reopenAllowed : !!_permsNow.canCancelStatus;
-    if(!_actionAllowed) {
-        alert(_isReopenPath ? 'عفواً، لا تملك صلاحية إرجاع وحدة مباعة أو محجوزة.' : 'عفواً، لا تملك صلاحية إلغاء العمليات.');
-        return false;
-    }
+    if(!window.myPermissions.canCancelStatus) { alert('عفواً، لا تملك صلاحية إلغاء العمليات.'); return false; }
     const reason = document.getElementById('cancelReasonInput').value.trim();
     if(!reason) { alert('برجاء كتابة سبب الإلغاء للتوثيق في التقرير.'); return false; }
 
@@ -514,7 +510,7 @@ window.confirmCancelStatus = async () => {
             ...window.saleResiduePayload(),
             ..._clear,
             customerCredit: 0, customerCreditAlloc: [],
-            status: window.currentCancelTargetStatus || 'متاح',
+            status: 'متاح',
             buyerName: '',
             buyerPhone: '',
             salesName: '',
@@ -533,18 +529,10 @@ window.confirmCancelStatus = async () => {
         });
         try { await _cancelBatch.commit(); } catch (e) { alert('تعذر إتمام الإلغاء ولم يتم تغيير أي شيء: ' + (e && e.message ? e.message : e)); return false; }
 
-        if(window.addLog) {
-            if (window.currentCancelTargetStatus) {
-                window.addLog(`إرجاع وحدة مباعة/محجوزة كود ${window.currentCancelCode} إلى «${window.currentCancelTargetStatus}». السبب: ${reason} — الإرجاع بيمر بمسار الإلغاء الكامل: الوحدة اتأرشفت في سجل الإلغاء، وبيانات البيع والعمولات اتشالت، وجدول الأقساط اتصفّر.`);
-            } else {
-                window.addLog(`تم إلغاء عملية كود ${window.currentCancelCode}. السبب: ${reason}`);
-            }
-        }
+        if(window.addLog) window.addLog(`تم إلغاء عملية كود ${window.currentCancelCode}. السبب: ${reason}`);
         if(document.getElementById('cancelReasonModal')) document.getElementById('cancelReasonModal').style.display = 'none';
         window.currentCancelId = null;
         window.currentCancelPropId = null;
-        window.currentCancelTargetStatus = null;
-        if (window.__resetCancelModalTexts) window.__resetCancelModalTexts();
         return true;
     }
     return false;
@@ -633,7 +621,7 @@ window.openAuditLog = () => {
             const data = doc.data();
             const dateStr = data.time ? new Date(data.time.toDate()).toLocaleString('ar-EG', { hour12: true }) : 'الآن';
             html += `<tr class="border-b hover:bg-slate-50 transition">
-                <td class="p-3 font-bold text-navy">${window.escapeHtml(data.agentName)}</td>
+                <td class="p-3 font-bold text-navy">${window.escapeHtml(window.auditActorLabel(data.agentName))}</td>
                 <td class="p-3 font-black text-red-600">${data.action}</td>
                 <td class="p-3 text-slate-600 font-bold">${window.escapeHtml(data.details)}</td>
                 <td class="p-3 eng-num text-slate-400 text-[10px] text-left" dir="ltr">${dateStr}</td>
@@ -663,23 +651,31 @@ window.renderContractsTable = () => {
         
         const statusClass = p.status === 'تم البيع' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700';
 
+        // mobile card: paid / remaining, same rule the finance installments table uses
+        const _paidInst = Array.isArray(p.installmentsSchedule)
+            ? p.installmentsSchedule.reduce((s, i) => s + (i && i.paid ? (Number(i.amount) || 0) : 0), 0)
+            : 0;
+        const _paid = (Number(p.downPaymentReceived) || 0) + _paidInst;
+        const _remaining = Math.max(0, price - _paid);
+        const _money = (n) => `${Math.round(n).toLocaleString('en-US')} ج`;
+
         htmlBuffer += `
         <tr class="border-b border-slate-100 hover:bg-slate-50 transition">
-            <td class="p-4 font-black text-navy">${esc(p.code || '-')}</td>
-            <td class="p-4">
+            <td class="p-4 font-black text-navy" data-label="الكود">${esc(p.code || '-')}</td>
+            <td class="p-4" data-label="العميل والموبايل">
                 <div class="font-black text-slate-800">${esc(p.buyerName || 'غير مسجل')}</div>
                 <div class="text-[10px] text-slate-500 eng-num mt-1">${esc(p.buyerPhone || '')}</div>
             </td>
-            <td class="p-4">
+            <td class="p-4" data-label="السيلز / التيم">
                 <div class="font-bold text-slate-700">${esc(p.salesName || '-')}</div>
                 <div class="text-[9px] text-slate-400 mt-1">(${esc(team)})</div>
             </td>
-            <td class="p-4">
+            <td class="p-4" data-label="الحالة">
                 <span class="px-3 py-1 rounded-lg text-[10px] font-black ${statusClass}">${p.status}</span>
             </td>
-            <td class="p-4 font-black text-indigo-700 eng-num">${displayPrice}</td>
-            <td class="p-4 text-xs text-slate-500 eng-num font-bold">${date}</td>
-            <td class="p-4 text-center">
+            <td class="p-4 font-black text-indigo-700 eng-num" data-label="السعر الإجمالي">${displayPrice}<div class="mob-extra"><span>المدفوع: ${_money(_paid)}</span><span>المتبقي: ${_money(_remaining)}</span></div></td>
+            <td class="p-4 text-xs text-slate-500 eng-num font-bold" data-label="تاريخ البيع/التعاقد">${date}</td>
+            <td class="p-4 text-center" data-label="الإجراء">
                 <button onclick="window.openContractGenerator('${esc(p.id)}')" class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-[10px] font-black hover:bg-indigo-700 transition shadow-sm">
                     إصدار الجدول ⚙️
                 </button>
@@ -712,8 +708,8 @@ window.ROLE_PERMISSION_MAP = {
     chk_resale_add: 'canAddResale',
     chk_resale_delete: 'canDeleteResale',
     chk_rep_sales: 'canViewSalesReports',
-    chk_sales_period: 'canSalesPeriod',
     chk_lock_system: 'canLockSystem',
+    chk_sales_period: 'canSalesPeriod',
     chk_rep_cancel: 'canViewCancelReports',
     chk_fin_collections: 'canManageCollections',
     chk_fin_coll_surplus: 'canManageCollectionSurplus',
@@ -899,20 +895,17 @@ window.getDefaultPermissions = () => ({
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
 })();
 
-// خانة صلاحية: قفل النظام المؤقت (من لوحة الصيانة) — بيقفل النظام على كل الموظفين ما عدا الأدمن، ويتفتح بنفس الزرار
-(function addSystemLockCheck() {
+// خانة صلاحية: إدارة طرق السداد (قائمة الشركة) - منفصلة عن باقي الصلاحيات
+(function addPayMethodsCheck() {
     const run = () => {
-        const base = document.getElementById('chk_sales_period') || document.getElementById('chk_sales_sell');
-        if (!base || document.getElementById('chk_lock_system')) return;
+        const base = document.getElementById('chk_fin_settings');
+        if (!base || document.getElementById('chk_fin_pay_methods')) return;
         const lab = base.closest('label'); if (!lab) return;
-        const l = document.createElement('label');
-        l.className = lab.className;
-        l.title = 'قفل النظام مؤقتاً: زرار في لوحة الصيانة بيقفل النظام على كل الموظفين ما عدا الأدمن، ونفس الزرار بيفتحه. القفل مؤقت ومش بيمسح أي بيانات';
-        l.innerHTML = '<input type="checkbox" id="chk_lock_system" class="role-chk"> قفل النظام مؤقتاً (من لوحة الصيانة)';
+        const l = document.createElement('label'); l.className = lab.className; l.title = 'المحاسبة: إضافة وتعديل وحذف طرق السداد وأسماء البنوك المتاحة في القوائم';
+        l.innerHTML = '<input type="checkbox" id="chk_fin_pay_methods" class="role-chk"> المحاسبة: إدارة طرق السداد';
         lab.after(l);
     };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
-    setTimeout(run, 1500);
 })();
 
 // خانة صلاحية فلتر المدة في بروفايل السيلز (الشهر / ٣ شهور / ٦ شهور / السنة / مدى مخصص)
@@ -1046,55 +1039,34 @@ window.deleteRole = async (id, roleName) => {
     }
 };
 
-/* قواعد تعيين الرتب (صف 78): الأدمن بس هو اللي بيمنح أدمن، مفيش حد يغير رتبته بنفسه،
-   حساب الأدمن مايتسحبش منه الرتبة، حساب الصيانة بيعمله أدمن بس، وصاحب صلاحية التعيين بيمنح رتبة عادية بس. */
-window.aqariRoleNorm = (r) => String(r == null ? '' : r).trim().toLowerCase().replace(/\s+/g, '');
-
-window.aqariCanAssignRole = function (targetUid, newRole, targetCurrentRole) {
-    const norm = window.aqariRoleNorm;
-    const isAdmin = currentUserRole === 'admin';
-    const myUid = (typeof auth !== 'undefined' && auth && auth.currentUser) ? auth.currentUser.uid : null;
-    const want = norm(newRole);
-    const cur = norm(targetCurrentRole);
-    if (myUid && String(targetUid) === String(myUid)) {
-        return { ok: false, msg: '🚫 لا يمكنك تغيير رتبتك بنفسك. رتبتك تتغير بواسطة مدير النظام فقط.' };
-    }
-    if (cur === 'admin') {
-        return { ok: false, msg: '🛑 حساب مدير النظام لا يمكن سحب رتبته ولا تخفيضها.' };
-    }
-    if (want === 'admin' && !isAdmin) {
-        return { ok: false, msg: '🚫 رتبة مدير النظام يمنحها مدير نظام حالي فقط. المحاولة اتسجلت.' };
-    }
-    if (want === 'support' && !isAdmin) {
-        return { ok: false, msg: '🚫 حساب الصيانة ينشئه ويعدّله مدير النظام فقط.' };
-    }
-    return { ok: true };
-};
-
 window.updateUserRole = async (userId, newRole) => {
+    // 1. حماية الصلاحية
     if (!window.myPermissions.canManageUsers && currentUserRole !== 'admin') {
         return alert("⚠️ اختراق مرفوض: لا تملك صلاحية لتعيين الرتب للموظفين.");
     }
-
+    
+    // 2. منع منح رتبة أدمن
+    if (newRole === 'admin' && currentUserRole !== 'admin') {
+        if(window.logSecretAudit) window.logSecretAudit('محاولة اختراق 🚨', `حاول الموظف ترفيع حساب إلى أدمن وتم حظره تلقائياً من النظام`);
+        return alert("🚫 تحذير أمني خطير: لا يمكنك منح رتبة (Admin) لأي شخص.");
+    }
+    
     try {
         const { doc, getDoc, updateDoc } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
-
+        
+        // 🎯 3. حماية إضافية: منع سحب رتبة الأدمن إلا بواسطة أدمن آخر
         const targetUserSnap = await getDoc(doc(db, 'users', userId));
-        const targetRole = targetUserSnap.exists() ? (targetUserSnap.data().role || '') : '';
-        const verdict = window.aqariCanAssignRole(userId, newRole, targetRole);
-        if (!verdict.ok) {
-            if (window.logSecretAudit) window.logSecretAudit('منع تغيير رتبة 🚫', verdict.msg + ' (الهدف: ' + userId + ' — الرتبة المطلوبة: ' + newRole + ')');
-            if (window.showToast) window.showToast(verdict.msg, 'error');
-            alert(verdict.msg);
-            if (window.renderUnifiedUserList) window.renderUnifiedUserList();
-            return;
+        if (targetUserSnap.exists()) {
+            if (targetUserSnap.data().role === 'admin' && currentUserRole !== 'admin') {
+                return alert("🛑 مرفوض: لا يمكنك تعديل أو سحب صلاحيات مدير نظام آخر. هذه الصلاحية للمديرين فقط.");
+            }
         }
 
         await updateDoc(doc(db, 'users', userId), { role: newRole });
-
-        if (window.addLog) window.addLog(`تنبيه: تم تغيير رتبتك وصلاحياتك في النظام إلى: ${newRole}`, userId);
-        if (window.showToast) window.showToast("تم تحديث رتبة الموظف بنجاح ✅", "success");
-    } catch (err) {
+        
+       if(window.addLog) window.addLog(`تنبيه: تم تغيير رتبتك وصلاحياتك في النظام إلى: ${newRole}`, userId);
+        if(window.showToast) window.showToast("تم تحديث رتبة الموظف بنجاح ✅", "success");
+    } catch(err) {
         alert("❌ حدث خطأ أثناء التحديث: " + err.message);
     }
 };
@@ -1221,7 +1193,7 @@ window.renderUnifiedUserList = (searchTerm = '') => {
                 </div>
             </div>
             <div class="w-full md:w-1/4">
-                <select onchange="window.updateUserRole('${esc(u.id)}', this.value)" ${(typeof auth !== 'undefined' && auth && auth.currentUser && u.id === auth.currentUser.uid) ? 'disabled title="لا يمكنك تغيير رتبتك بنفسك"' : ''} class="w-full border border-slate-200 dark:border-slate-600 p-2 rounded-lg text-xs bg-slate-50 dark:bg-slate-700 dark:text-white outline-none font-bold cursor-pointer" 
+                <select onchange="window.updateUserRole('${esc(u.id)}', this.value)" class="w-full border border-slate-200 dark:border-slate-600 p-2 rounded-lg text-xs bg-slate-50 dark:bg-slate-700 dark:text-white outline-none font-bold cursor-pointer" 
                     ${(!window.myPermissions || (!window.myPermissions.canManageUsers && window.currentUserRole !== 'admin')) || (u.role === 'admin' && window.currentUserRole !== 'admin') || u.role === 'blocked' ? 'disabled' : ''}>
                     ${roleOptions}
                 </select>
@@ -2053,7 +2025,7 @@ const executeSmartPrint = (targetId) => {
     iframeDoc.write(`
         <html lang="ar" dir="rtl">
         <head>
-            <title>طباعة التقرير - عقاري ERP</title>
+            <title>طباعة التقرير - عقاري اليوم</title>
             <script src="https://cdn.tailwindcss.com"></script>
             <style>
                 @page { size: landscape; margin: 10mm; }
@@ -2089,7 +2061,7 @@ const executeSmartPrint = (targetId) => {
         </head>
         <body>
             <div style="text-align: center; margin-bottom: 20px; padding-bottom: 10px; border-bottom: 2px solid #cbd5e1;">
-                <h2 style="color: #0f172a; font-size: 22px; font-weight: 900; margin: 0;">نظام إدارة المخزون والماليات - عقاري ERP</h2>
+                <h2 style="color: #0f172a; font-size: 22px; font-weight: 900; margin: 0;">نظام إدارة المخزون والماليات - عقاري اليوم</h2>
                 <p style="color: #64748b; font-size: 14px; margin-top: 5px;">تاريخ استخراج التقرير: ${new Date().toLocaleDateString('ar-EG')} | الوقت: ${new Date().toLocaleTimeString('ar-EG')}</p>
             </div>
             ${printContent}
@@ -3223,7 +3195,7 @@ window.deleteArchivedGroup = async (key) => {
         // نسجّل في سجل الرقابة الأول (بنسخة كاملة من البيانات)، ولو فشل التسجيل ما نحذفش
         const snapshot = g.rows.map(r => `#${r.d.installmentNum != null ? r.d.installmentNum : '?'} ${r.d.date || ''} ${Number(r.d.amount) || 0}${r.d.paid ? ' (مدفوع ' + (r.d.actualPaidAmount != null ? r.d.actualPaidAmount : (r.d.amount || 0)) + ' ' + (r.d.paidDate || '') + ')' : ''}`).join(' | ');
         await addDoc(collection(db, 'audit_logs'), {
-            agentName: `${window.currentAgentName || window.currentUserEmail || 'مستخدم'} (${window.currentUserRole || ''})`,
+            agentName: `${window.auditActorPick(window.currentAgentName, window.currentUserEmail) || 'مستخدم'} (${window.currentUserRole || ''})`,
             action: 'حذف نهائي لأرشيف أقساط عميل 🗑️',
             details: `الوحدة ${g.unit} | العميل ${g.buyer}${g.phone ? ' ' + g.phone : ''} | ${g.rows.length} قسط بإجمالي ${total} ج | ${snapshot}`.slice(0, 9000),
             time: serverTimestamp(),
@@ -3249,3 +3221,21 @@ window.deleteArchivedGroup = async (key) => {
         alert('تعذر الحذف (ماتحذفش حاجة لو سجل الرقابة ماتكتبش): ' + window.__archiveErrText(e));
     }
 };
+
+
+
+// خانة صلاحية: قفل النظام المؤقت (من لوحة الصيانة) — بيقفل النظام على كل الموظفين ما عدا الأدمن، ويتفتح بنفس الزرار
+(function addSystemLockCheck() {
+    const run = () => {
+        const base = document.getElementById('chk_sales_period') || document.getElementById('chk_sales_sell');
+        if (!base || document.getElementById('chk_lock_system')) return;
+        const lab = base.closest('label'); if (!lab) return;
+        const l = document.createElement('label');
+        l.className = lab.className;
+        l.title = 'قفل النظام مؤقتاً: زرار في لوحة الصيانة بيقفل النظام على كل الموظفين ما عدا الأدمن، ونفس الزرار بيفتحه. القفل مؤقت ومش بيمسح أي بيانات';
+        l.innerHTML = '<input type="checkbox" id="chk_lock_system" class="role-chk"> قفل النظام مؤقتاً (من لوحة الصيانة)';
+        lab.after(l);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+    setTimeout(run, 1500);
+})();
