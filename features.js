@@ -4323,15 +4323,16 @@ window.addEventListener('load', () => {
             setPulseText('pulseMonthSales', PULSE_PENDING, true);
             setPulseText('pulseBurnRate', PULSE_PENDING, true);
         } else if (suspectZero && window.__pulseRevalidateFailed) {
-            /* تعذّر التأكيد: أرقام محفوظة بعلامة ≈ بدل (…) نهائي أو صفر واثق */
-            const cachedTitle = 'أرقام محفوظة من آخر تحديث ناجح — تعذّر تحديثها من السيرفر الآن';
-            setPulseText('pulseAvailCount', '≈' + shownCount, true);
-            setPulseText('pulseAvailValue', '≈' + (shownValue > 0 ? Math.round(shownValue).toLocaleString('en-US') : '0') + ' ج', true);
-            setPulseText('pulseMonthSales', '≈' + monthSales, true);
-            setPulseText('pulseBurnRate', '≈' + burnRate + '%', true);
+            /* تعذّر التأكيد ومفيش ولا وحدة متاحة في الذاكرة: الأرقام غير معروفة فعلاً،
+               فبنكتب «؟» بدل صفر أو ≈صفر — الصفر هنا مش معلومة، هو غياب معلومة. */
+            const unknownTitle = 'الأرقام غير مؤكدة — تعذّر تأكيدها من السيرفر الآن';
+            setPulseText('pulseAvailCount', '؟', true);
+            setPulseText('pulseAvailValue', '؟', true);
+            setPulseText('pulseMonthSales', '؟', true);
+            setPulseText('pulseBurnRate', '؟', true);
             ['pulseAvailCount','pulseAvailValue','pulseMonthSales','pulseBurnRate'].forEach(function (id) {
                 const el = document.getElementById(id);
-                if (el) { try { el.setAttribute('title', cachedTitle); } catch (e) {} }
+                if (el) { try { el.setAttribute('title', unknownTitle); } catch (e) {} }
             });
         } else {
             setPulseText('pulseAvailCount', shownCount, false);
