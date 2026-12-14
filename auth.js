@@ -408,6 +408,7 @@ window.applyPermissionsToUI = () => {
         canViewResale: false,
         canAddResale: false,
         canDeleteResale: false,
+        canSellResale: false,
         canViewSalesReports: false,
         canSalesPeriod: false,
         canViewCancelReports: false,
@@ -480,9 +481,16 @@ window.applyPermissionsToUI = () => {
             canManagePlans: !!(p.canManagePlans || false),
             canChangeStatus: !!(p.canChangeStatus || false),
             canCancelStatus: !!(p.canCancelStatus || false),
-            canViewResale: p.canViewResale !== undefined ? !!p.canViewResale : true,
+            /* الافتراضي false: أي رتبة مش متظبطة ما تشوفش الريسيل. */
+            canViewResale: p.canViewResale !== undefined ? !!p.canViewResale : false,
             canAddResale: !!(p.canAddResale || false),
             canDeleteResale: !!(p.canDeleteResale || false),
+            /* ترحيل عند القراءة، من غير أي كتابة على البيانات:
+               اللي معاه «إضافة وحدات ريسيل» بالفعل بياخد «بيع وحدات الريسيل» تلقائياً،
+               فأي حد شغال على الريسيل النهاردة ما بيخسرش حاجة.
+               أي رتبة تانية (والرتب الجديدة) بتبدأ false، والتفعيل بيبقى بقرار صريح
+               من شاشة الرتب. لو حد ظبّط canSellResale بنفسه، اللي هو كتبه هو اللي يمشي. */
+            canSellResale: (p.canSellResale !== undefined) ? !!p.canSellResale : !!(p.canAddResale || false),
             canViewSalesReports: !!(p.canViewSalesReports || p.canViewReports || false),
             canSalesPeriod: p.canSalesPeriod !== undefined ? !!p.canSalesPeriod : true,
             canViewCancelReports: !!(p.canViewCancelReports || p.canViewReports || false),
@@ -669,6 +677,24 @@ window.applyPermissionsToUI = () => {
     document.getElementById('sidebarBtnUndoImport')?.classList.toggle('hidden', window.currentUserRole !== 'admin');
     document.getElementById('btnBulkUpload')?.classList.toggle('hidden', !window.myPermissions.canAddProp);
     if (document.getElementById('adminResaleAdd')) document.getElementById('adminResaleAdd').classList.toggle('hidden', !window.myPermissions.canAddResale);
+
+    /* زرار «الريسيل» في الشريط: ما يظهرش للي معاهوش صلاحية رؤية الريسيل */
+    (function () {
+        try {
+            var btn = Array.prototype.find.call(document.querySelectorAll('button'), function (b) {
+                return b.getAttribute('onclick') === 'window.toggleResaleMenu()';
+            });
+            if (!btn) return;
+            var allowed = window.currentUserRole === 'admin' || !!window.myPermissions.canViewResale;
+            btn.classList.toggle('hidden', !allowed);
+        } catch (e) {}
+    })();
+    (function () {
+        var grp = document.getElementById('adminResaleActionsGroup');
+        if (!grp) return;
+        var allowed = window.currentUserRole === 'admin' || !!window.myPermissions.canAddResale;
+        grp.classList.toggle('hidden', !allowed);
+    })();
     document.getElementById('quickFinanceBtn')?.classList.toggle('hidden', !(window.myPermissions.canManageExpenses || window.myPermissions.canManageCollections || window.myPermissions.canManageCommissions));
 
     if (typeof window.renderTable === 'function') window.renderTable();

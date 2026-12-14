@@ -707,6 +707,7 @@ window.ROLE_PERMISSION_MAP = {
     chk_resale_view: 'canViewResale',
     chk_resale_add: 'canAddResale',
     chk_resale_delete: 'canDeleteResale',
+    chk_resale_sell: 'canSellResale',
     chk_rep_sales: 'canViewSalesReports',
     chk_lock_system: 'canLockSystem',
     chk_sales_period: 'canSalesPeriod',
@@ -783,6 +784,7 @@ window.getDefaultPermissions = () => ({
     canViewResale: false,
     canAddResale: false,
     canDeleteResale: false,
+    canSellResale: false,
     canViewSalesReports: false,
     canSalesPeriod: false,
     canViewCancelReports: false,
@@ -845,6 +847,22 @@ window.getDefaultPermissions = () => ({
     canToggleHotDeal: false,
     canChangeCounterView: false
 });
+
+
+// صلاحية «بيع وحدات الريسيل»: تغيير حالة وحدة ريسيل ونقلها للمخزون العام
+(function addResaleSellCheck() {
+    const run = () => {
+        const base = document.getElementById('chk_resale_add');
+        if (!base || document.getElementById('chk_resale_sell')) return;
+        const lab = base.closest('label'); if (!lab) return;
+        const l = document.createElement('label');
+        l.className = lab.className;
+        l.title = 'بيع وحدات الريسيل: تغيير حالتها ونقلها للمخزون العام';
+        l.innerHTML = '<input type="checkbox" id="chk_resale_sell" class="role-chk"> بيع وحدات الريسيل (نقلها للمخزون)';
+        lab.after(l);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
+})();
 
 // خانتين صلاحية جداد في شاشة الرتب: بحث بالاسم في تقرير العمولات وفي تقرير المرتبات (الإدارة المالية)
 (function addFinanceSearchChecks() {

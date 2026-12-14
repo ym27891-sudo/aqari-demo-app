@@ -455,7 +455,13 @@
     };
 
     window.changeResaleStatus = async (id, newStatus) => {
-        if(!window.myPermissions.canEditProp && currentUserRole !== 'admin') return window.showToast('لا تملك صلاحية التعديل', 'error');
+        var _p = window.myPermissions || {};
+        var _canSellResale = window.currentUserRole === 'admin' || (!!_p.canEditProp && !!_p.canSellResale);
+        if (!_canSellResale) {
+            var _m = 'مش ضمن صلاحياتك تغيير حالة وحدات الريسيل (محتاج «تعديل العقارات» و«بيع وحدات الريسيل»).';
+            if (window.showToast) window.showToast(_m, 'error'); else alert(_m);
+            return;
+        }
         if(newStatus === 'تم البيع') {
             const item = resaleStore.find(r => r.id === id);
             if(item) {
@@ -2567,6 +2573,12 @@
     window.addEventListener('load', window.bindSmartReservationAndSaleHandlers);
 
     window.toggleResaleMenu = () => { 
+        /* مينفعش تفتح القسم أصلاً من غير صلاحية رؤية الريسيل */
+        if (!(window.currentUserRole === 'admin' || (window.myPermissions && window.myPermissions.canViewResale))) {
+            var _rm = 'مش ضمن صلاحياتك فتح قسم الريسيل.';
+            if (window.showToast) window.showToast(_rm, 'error'); else alert(_rm);
+            return;
+        }
         const m = document.getElementById('resaleModal'); 
         if(m) {
             m.style.display = (m.style.display === 'none' || m.style.display === '') ? 'flex' : 'none';
@@ -5347,8 +5359,14 @@ window.addEventListener('load', () => {
     };
 
     window.handleResaleStatusTrigger = async (resaleId, newStatus, code) => {
-        const canSell = window.currentUserRole === 'admin' || window.myPermissions?.canChangeStatus || window.myPermissions?.canEditProp;
-        if (!canSell) return alert('عفواً، لا تملك صلاحية تغيير حالة وحدات الريسيل.');
+        const _mp = window.myPermissions || {};
+        const canSell = window.currentUserRole === 'admin' || (!!_mp.canSellResale && (!!_mp.canChangeStatus || !!_mp.canEditProp));
+        if (!canSell) {
+            const _msg = 'مش ضمن صلاحياتك تغيير حالة وحدات الريسيل (محتاج «بيع وحدات الريسيل»).';
+            if (window.showToast) window.showToast(_msg, 'error'); else alert(_msg);
+            window.renderResale && window.renderResale();
+            return;
+        }
 
         const rItem = (window.resaleStore || []).find(r => r.id === resaleId);
         if (!rItem) return;
@@ -5524,7 +5542,7 @@ window.addEventListener('load', () => {
         }
 
         const canSeeOwner = window.currentUserRole === 'admin' || window.myPermissions?.canAddResale || window.myPermissions?.canEditProp;
-        const canChangeStatus = window.currentUserRole === 'admin' || window.myPermissions?.canChangeStatus || window.myPermissions?.canEditProp;
+        const canChangeStatus = window.currentUserRole === 'admin' || (!!window.myPermissions?.canSellResale && (!!window.myPermissions?.canChangeStatus || !!window.myPermissions?.canEditProp));
         // 🔒 إخفاء اسم السيلز البائع واسم المشتري في الريسيل عن السيلز العاديين (يظهر فقط للمدير أو من يملك صلاحية رؤية تقارير المبيعات)
         const canSeeDealNames = window.currentUserRole === 'admin' || !!(window.myPermissions && window.myPermissions.canViewSalesReports);
 
