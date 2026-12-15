@@ -5,11 +5,27 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Inventory عقاري ERP</title>
    <script>
+/* تنظيف لمرة واحدة (2026-12-15): الديمو والتطبيق الحقيقي على نفس الدومين، وكانوا بيتشاركوا
+   نفس مفاتيح التخزين، فالديمو قرا كاش التطبيق الحقيقي (أرقام الشركة) والعكس.
+   المفاتيح بقت في مساحة خاصة بالديمو، وده بيمسح النسخ القديمة غير المسبوقة مرة واحدة بس. */
+(function(){
+  try{
+    var MARK='aqari_demo1e387::ns_done_v1';
+    if (localStorage.getItem(MARK)) return;
+    var prefixes=['aqari_fcache_v3_','aqari_fcache_index_v3','aqari_sold_booked_cache_v5','aqari_sold_booked_cache_ts_v5','aqari_sold_booked_cache_v4','aqari_sold_booked_cache_ts_v4','aqari_sold_booked_cache','aqari_last_delta_id_v3','aqari_col_stamps_v3','aqari_swr','aqari_screen_v1','aqari_counter_view_v1','aqari_radar_persistent_v3','aqari_payment_plans_backup_v2','aqari_last_seen_notif_msg','aqari_report_reval_v1','aqari_resume_view','aqari_agent_name','aqari_sync_channel'];
+    var del=[];
+    for (var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(!k) continue; for (var j=0;j<prefixes.length;j++){ if (k===prefixes[j] || k.indexOf(prefixes[j])===0) { del.push(k); break; } } }
+    for (var d=0; d<del.length; d++){ try{ localStorage.removeItem(del[d]); }catch(e){} }
+    localStorage.setItem(MARK,'1');
+  }catch(e){}
+})();
+</script>
+<script>
 /* فحص تخزين المتصفح + سجل الإقلاع المحلي:
    بيشتغل قبل أي ملف تاني، ويسجل خطوات الإقلاع وأي تعليق أو خطأ حتى قبل تسجيل الدخول،
    عشان شاشة المشكلة تعرض السبب الحقيقي بدل "no logged error". مفيش أي قراءة أو كتابة على السيرفر هنا. */
 (function () {
-    var LOG_KEY = 'aqari_boot_log_v1', MAX = 30;
+    var LOG_KEY = 'aqari_demo1e387::aqari_boot_log_v1', MAX = 30;
     window.__aqariBootSteps = [];
     /* عدّاد خطوات الإقلاع في شاشة التحميل: بيعرض الخطوة الحالية ورقمها من الإجمالي
        عشان المستخدم يشوف إن النظام شغال مش واقف. نص بس، مفيش تغيير في منطق التحميل. */
@@ -103,7 +119,7 @@
        على طول، ومرة عند الإقلاع كمان لو موجودة من نسخة قديمة. مش بنستنى الحذف ومش بنعطّل أي حاجة. */
     function dropProbeDb() {
         try {
-            var q = indexedDB.deleteDatabase('aqari_idb_probe');
+            var q = indexedDB.deleteDatabase('aqari_demo1e387::aqari_idb_probe');
             q.onerror = function () {};
             q.onblocked = function () {};
             q.onsuccess = function () {};
@@ -113,7 +129,7 @@
     try {
         if (indexedDB.databases) {
             indexedDB.databases().then(function (a) {
-                (a || []).forEach(function (d) { if (d && d.name === 'aqari_idb_probe') dropProbeDb(); });
+                (a || []).forEach(function (d) { if (d && d.name === 'aqari_demo1e387::aqari_idb_probe') dropProbeDb(); });
             }).catch(function () {});
         }
     } catch (e) {}
@@ -138,7 +154,7 @@
         }
     }, 8000);
     window.__aqariProbeDb = probe;
-    window.__aqariIDB = probe('aqari_idb_probe', 2500).then(function (s) {
+    window.__aqariIDB = probe('aqari_demo1e387::aqari_idb_probe', 2500).then(function (s) {
         window.__AQARI_STORAGE_STATE = s;
         window.__aqariStep('idb-probe', s);
         if (s !== 'ok') window.__aqariLog('IDB_UNAVAILABLE', { msg: 'تخزين المتصفح مش متاح: ' + s, step: 'storage', idb: s });
@@ -313,9 +329,9 @@
 </script>
 <script>
 /* حارس التحديث التلقائي: كل نشر جديد له رقم نسخة في version.json. لو الصفحة المفتوحة أقدم، بتتحدث لوحدها مرة واحدة عند الفتح (بدون مسح كاش)، ولو الصفحة مفتوحة من فترة بتظهر شريط تحديث. */
-window.__AQARI_BUILD = 'a74bd77';
+window.__AQARI_BUILD = 'bc8eef7';
 (function () {
-    var B = window.__AQARI_BUILD, K = 'aqari_build_reload', last = Date.now();
+    var B = window.__AQARI_BUILD, K = 'aqari_demo1e387::aqari_build_reload', last = Date.now();
     function go(nb) { var u = new URL(location.href); u.searchParams.set('_b', nb); u.searchParams.set('_t', String(Date.now())); location.replace(u.toString()); }
     function banner(nb, msg, clickable) {
         var d = document.getElementById('aqariUpdBar');
@@ -352,7 +368,7 @@ window.__AQARI_BUILD = 'a74bd77';
    (لكل تاب على حدة، مش على السيرفر ومش في فايربيز)، وبنرجّعهم بعد ما الصفحة تحمّل.
    مفيش أي قراءة زيادة: الاسترجاع بيستخدم نفس دالة switchAdminTab الموجودة. */
 (function () {
-    var K = 'aqari_screen_v1';
+    var K = 'aqari_demo1e387::aqari_screen_v1';
     var saved = null;
     try { saved = JSON.parse(sessionStorage.getItem(K) || 'null'); } catch (e) { saved = null; }
     if (saved && (!saved.t || Date.now() - saved.t > 1800000)) saved = null;
@@ -410,7 +426,7 @@ window.__AQARI_BUILD = 'a74bd77';
     if (window.__AQARI_FIREWALL_V3_ACTIVE) return;
     window.__AQARI_FIREWALL_V3_ACTIVE = true;
 
-    const RADAR_STORAGE_KEY = 'aqari_radar_persistent_v3';
+    const RADAR_STORAGE_KEY = 'aqari_demo1e387::aqari_radar_persistent_v3';
     const todayStr = new Date().toISOString().split('T')[0];
 
     function loadRadarState() {
@@ -463,7 +479,7 @@ window.__AQARI_BUILD = 'a74bd77';
             const keys = [];
             for (let i = 0; i < localStorage.length; i++) {
                 const k = localStorage.key(i);
-                if (k && (k.startsWith('aqari_fcache_v3_') || k.startsWith('aqari_sold_booked_cache_'))) {
+                if (k && (k.startsWith('aqari_demo1e387::aqari_fcache_v3_') || k.startsWith('aqari_demo1e387::aqari_sold_booked_cache_'))) {
                     keys.push(k);
                 }
             }
@@ -478,9 +494,9 @@ window.__AQARI_BUILD = 'a74bd77';
 import * as realFirestore from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js?real=1";
 export * from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js?real=1";
 
-const CACHE_PREFIX = "aqari_fcache_v3_";
-const STAMP_STORAGE_KEY = "aqari_col_stamps_v3";
-const LAST_DELTA_KEY = "aqari_last_delta_id_v3";
+const CACHE_PREFIX = "aqari_demo1e387::aqari_fcache_v3_";
+const STAMP_STORAGE_KEY = "aqari_demo1e387::aqari_col_stamps_v3";
+const LAST_DELTA_KEY = "aqari_demo1e387::aqari_last_delta_id_v3";
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
 const inflightFetches = new Map();
@@ -636,9 +652,9 @@ function readCacheEntry(key, colName) {
    بنستخدمه فوراً عشان الصفحة ترسم من اللي على الجهاز، والقراءة من الشبكة بتحصل بعدها
    وبتحدّث الكاش. الختم (stamp) لو أحدث من الكاش معناه إن فيه تعديل حصل، فبنروح للشبكة زي الأول.
    مفتوح على مجموعة properties بس (هي اللي بتتقرا كاملة عند الإقلاع).
-   للقفل من غير نشر: localStorage.setItem('aqari_swr','0') ثم إعادة تحميل الصفحة. */
+   للقفل من غير نشر: localStorage.setItem('aqari_demo1e387::aqari_swr','0') ثم إعادة تحميل الصفحة. */
 function swrEnabled() {
-    try { if (localStorage.getItem('aqari_swr') === '0') return false; } catch (e) {}
+    try { if (localStorage.getItem('aqari_demo1e387::aqari_swr') === '0') return false; } catch (e) {}
     return window.__AQARI_SWR !== false;
 }
 const SWR_COLS = { properties: true };
@@ -658,7 +674,7 @@ function readStaleCacheEntry(key, colName) {
 /* فهرس مفاتيح الكاش: بدل ما التخزين يمتلي ونقرأ قيمة كل مفتاح كاش (مئات الكيلوبايتات لكل واحد)
    عشان نعرف الأقدم، بنحتفظ بجدول صغير: مفتاح -> وقت الكتابة. التمشيط الكامل بيفضل كخطة بديلة
    مرة واحدة بس لو الفهرس مش موجود (كاش قديم من نسخة قبل التحديث). */
-const CACHE_INDEX_KEY = "aqari_fcache_index_v3";
+const CACHE_INDEX_KEY = "aqari_demo1e387::aqari_fcache_index_v3";
 function readCacheIndex() {
     try {
         const raw = localStorage.getItem(CACHE_INDEX_KEY);
@@ -877,8 +893,8 @@ async function fetchAndCacheKey(key, target, meta) {
 /* W1: قايمة المباع/المحجوز المحلية (aqari_sold_booked_cache_v5) كانت بتفضل زي ما هي 6 ساعات ومحدش بيوصلها أي تحديث.
    دلوقتي نفس نبضة التحديثات (settings/globalUpdate) بتصلّح الوحدة المعنية بس جوه القايمة دي: صفر قراءات في الباتش،
    وقراءة واحدة بس لما التحديث يبقى كبير أو لما وحدة جديدة تتباع. بدون أي كتابة على الداتا. */
-const SOLD_LS_KEY = "aqari_sold_booked_cache_v5";
-const SOLD_TS_KEY = "aqari_sold_booked_cache_ts_v5";
+const SOLD_LS_KEY = "aqari_demo1e387::aqari_sold_booked_cache_v5";
+const SOLD_TS_KEY = "aqari_demo1e387::aqari_sold_booked_cache_ts_v5";
 function soldLike(st) { return st === "تم البيع" || st === "تم الحجز"; }
 let soldRenderTimer = null;
 function soldCacheSet(id, docObj) {
@@ -1031,7 +1047,7 @@ async function broadcastDelta(colName, docId, op, patchData = null) {
                 data: patchData ? sanitizeForCache(patchData) : null
             }
         };
-        if (patchData && JSON.stringify(patchData).length > 2048) { deltaPayload.lastDelta.data = null; deltaPayload.lastDelta.op = "reload_doc"; } deltaPayload.lastDeltas = realFirestore.arrayUnion(deltaPayload.lastDelta); const rawAgent = window.currentAgentName || localStorage.getItem("aqari_agent_name") || "جهاز_موظف";
+        if (patchData && JSON.stringify(patchData).length > 2048) { deltaPayload.lastDelta.data = null; deltaPayload.lastDelta.op = "reload_doc"; } deltaPayload.lastDeltas = realFirestore.arrayUnion(deltaPayload.lastDelta); const rawAgent = window.currentAgentName || localStorage.getItem("aqari_demo1e387::aqari_agent_name") || "جهاز_موظف";
         const agentKey = String(rawAgent).trim().replace(/[^a-zA-Z0-9\u0600-\u06FF_-]/g, "_") || "جهاز_موظف";
         if (window._firestoreRadar && agentKey) {
             deltaPayload["deviceReads." + agentKey] = {
@@ -1486,7 +1502,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=a74bd77">
+<link rel="stylesheet" href="style.css?v=bc8eef7">
 <style>
    /* تحسين جودة الخطوط والقراءة + خلفية لايت مود دافئة ومريحة للعين */
     body { 
@@ -1807,20 +1823,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         display: inline-block !important;
     }
 </style>
-    <script src="excel_style.js?v=a74bd77"></script>
-    <script src="state.js?v=a74bd77"></script>
-    <script src="ui.js?v=a74bd77"></script>
+    <script src="excel_style.js?v=bc8eef7"></script>
+    <script src="state.js?v=bc8eef7"></script>
+    <script src="ui.js?v=bc8eef7"></script>
     
-    <script type="module" src="inventory.js?v=a74bd77"></script>
+    <script type="module" src="inventory.js?v=bc8eef7"></script>
     
-    <script type="module" src="reports.js?v=a74bd77"></script>
+    <script type="module" src="reports.js?v=bc8eef7"></script>
     
     
-    <script type="module" src="plans_guard.js?v=a74bd77"></script>
-    <script type="module" src="building_import.js?v=a74bd77"></script>
+    <script type="module" src="plans_guard.js?v=bc8eef7"></script>
+    <script type="module" src="building_import.js?v=bc8eef7"></script>
     <script>
 /* تحميل موديولات التطبيق بإصدار البيلد نفسه: قبل كده كانت مثبتة على أرقام ثابتة
-   (auth.js?v=a74bd77 ...) فالتحديث مكنش بيوصل للمتصفحات اللي عندها نسخة قديمة في الكاش. */
+   (auth.js?v=bc8eef7 ...) فالتحديث مكنش بيوصل للمتصفحات اللي عندها نسخة قديمة في الكاش. */
 (function () {
     var B = window.__AQARI_BUILD || '1';
     ['auth.js', 'admin.js', 'finance.js', 'features.js'].forEach(function (f) {
@@ -1831,9 +1847,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 })();
 </script>
-    <script type="module" src="brokers.js?v=a74bd77"></script>
+    <script type="module" src="brokers.js?v=bc8eef7"></script>
 
-<link rel="stylesheet" href="tailwind.css?v=a74bd77">
+<link rel="stylesheet" href="tailwind.css?v=bc8eef7">
 </head>
 <!-- تغيير الخلفية للون رصاصي مريح للعين -->
 <body class="bg-[#f8fafc] text-right font-sans text-slate-800">
@@ -1908,12 +1924,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 <script>
 /* حارس الإقلاع التلقائي: لو آخر فتح للموقع فضل عالق أكتر من 60 ثانية ومن غير ما يعرض ولا صف، المرة الجاية بنمسح كاش فايرستور المحلي وكاش aqari_ قبل التحميل (بدون ما يطلب تسجيل دخول). المسح بيحصل مرة كل 24 ساعة كحد أقصى. لا يلمس أي بيانات على السيرفر. */
 (function () {
-    var K = 'aqari_boot_guard_v1', now = Date.now(), st = null;
+    var K = 'aqari_demo1e387::aqari_boot_guard_v1', now = Date.now(), st = null;
     try { st = JSON.parse(localStorage.getItem(K) || 'null'); } catch (e) { st = null; }
     var fails = 0, level = 0;
     if (st && st.slow && now - (st.t || 0) < 24 * 3600 * 1000) { fails = (st.fails || 0) + 1; level = fails >= 2 ? 2 : 1; }
     function save(o) { try { localStorage.setItem(K, JSON.stringify(o)); } catch (e) {} }
-    function clearAqariKeys() { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('aqari_fcache_v3_') === 0 || k.indexOf('aqari_sold_booked_cache_') === 0) localStorage.removeItem(k); }); sessionStorage.removeItem('realstate_properties_cache_v1'); } catch (e) {} }
+    function clearAqariKeys() { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('aqari_demo1e387::aqari_fcache_v3_') === 0 || k.indexOf('aqari_demo1e387::aqari_sold_booked_cache_') === 0) localStorage.removeItem(k); }); sessionStorage.removeItem('realstate_properties_cache_v1'); } catch (e) {} }
     function delDb(n) {
         try {
             var q = indexedDB.deleteDatabase(n);
@@ -1930,10 +1946,10 @@ document.addEventListener('DOMContentLoaded', async () => {
            ومش بنمسح قواعد IndexedDB هنا: الحذف وقت الإقلاع بيتعلّق لو فيه تاب تاني، وبعدها فتح القاعدة
            بيفضل مستني للأبد. الحذف بقى في مسار "إصلاح بيانات المتصفح" اللي بيستنى النتيجة. */
         var lastWipe = 0;
-        try { lastWipe = Number(localStorage.getItem('aqari_boot_wipe_v1') || 0) || 0; } catch (e) {}
+        try { lastWipe = Number(localStorage.getItem('aqari_demo1e387::aqari_boot_wipe_v1') || 0) || 0; } catch (e) {}
         if (!lastWipe || now - lastWipe > 24 * 3600 * 1000) {
             clearAqariKeys();
-            try { localStorage.setItem('aqari_boot_wipe_v1', String(now)); } catch (e) {}
+            try { localStorage.setItem('aqari_demo1e387::aqari_boot_wipe_v1', String(now)); } catch (e) {}
             if (window.__aqariLog) window.__aqariLog('BOOT_RECOVERY', { msg: 'تعليق متكرر — تم مسح كاش الوحدات المحلي فقط', step: 'boot' });
         }
     }
@@ -2049,7 +2065,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         try {
             Object.keys(localStorage).forEach(function (k) {
-                if (k.indexOf('aqari_fcache') === 0 || k.indexOf('aqari_sold_booked_cache') === 0 || k.indexOf('firebase:') === 0) localStorage.removeItem(k);
+                if (k.indexOf('aqari_demo1e387::aqari_fcache') === 0 || k.indexOf('aqari_demo1e387::aqari_sold_booked_cache') === 0 || k.indexOf('firebase:') === 0) localStorage.removeItem(k);
             });
         } catch (e) {}
         if (blocked) {
