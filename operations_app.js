@@ -152,6 +152,112 @@ function saveToLocalCacheImmediately() {
     } catch (e) {}
 }
 
+/* ===== حماية من الفراغ الكاذب =====
+   لو قراءة السيرفر فشلت أو رجعت من الكاش فاضي، بنستخدم آخر نسخة كاملة محفوظة على الجهاز
+   وبنعرض شريط واضح فيه وقت النسخة وزرار إعادة محاولة. مفيش جدول فاضي من غير سبب ظاهر. */
+const OPS_DATA_CACHE_KEY = 'aqari_ops_data_cache_v1';
+
+function saveOpsDataCache() {
+    try {
+        localStorage.setItem(OPS_DATA_CACHE_KEY, JSON.stringify({
+            properties: state.properties,
+            teams: state.teams,
+            cancellations: state.cancellations,
+            savedAt: new Date().toISOString()
+        }));
+    } catch (e) {
+        console.warn('ops data cache save skipped:', e && e.message);
+    }
+}
+
+function restoreOpsDataCache() {
+    try {
+        const raw = localStorage.getItem(OPS_DATA_CACHE_KEY);
+        if (!raw) return null;
+        const p = JSON.parse(raw);
+        if (!p || !Array.isArray(p.properties) || p.properties.length === 0) return null;
+        return {
+            properties: p.properties,
+            teams: Array.isArray(p.teams) ? p.teams : [],
+            cancellations: Array.isArray(p.cancellations) ? p.cancellations : [],
+            savedAt: p.savedAt || ''
+        };
+    } catch (e) {
+        return null;
+    }
+}
+
+function opsTimeText(iso) {
+    try {
+        const d = new Date(iso);
+        if (isNaN(d.getTime())) return '';
+        const p = (n) => String(n).padStart(2, '0');
+        return p(d.getDate()) + '/' + p(d.getMonth() + 1) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    } catch (e) { return ''; }
+}
+
+function showOpsDataBanner(kind, savedAt) {
+    try {
+        let d = document.getElementById('opsDataBar');
+        if (!d) {
+            d = document.createElement('div');
+            d.id = 'opsDataBar';
+            (document.body || document.documentElement).appendChild(d);
+        }
+        d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483000;background:' +
+            (kind === 'cache' ? '#7a5a1f' : '#7a2e2e') +
+            ';color:#fff;text-align:center;padding:8px;font:700 13px sans-serif;display:block';
+        d.textContent = '';
+        const s = document.createElement('span');
+        const when = opsTimeText(savedAt);
+        s.textContent = (kind === 'cache'
+            ? 'الداتا مجبتش من السيرفر. الأرقام المعروضة من آخر نسخة محفوظة' + (when ? ' (' + when + ')' : '') + '.'
+            : 'الداتا مجبتش من السيرفر ومفيش نسخة محفوظة على الجهاز، فالأرقام تحت مش كاملة.') + ' ';
+        d.appendChild(s);
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = '🔄 إعادة المحاولة';
+        b.style.cssText = 'background:#fff;color:#3a1d1d;border:0;border-radius:6px;padding:4px 10px;font:700 13px sans-serif;cursor:pointer';
+        b.onclick = function () { hideOpsDataBanner(); loadAllOperationsData(); };
+        d.appendChild(b);
+        opsSyncBannerPadding();
+    } catch (e) {}
+}
+
+/* الشريط مثبّت تحت الشاشة، فلازم الصفحة تسيب مساحة بقدر ارتفاعه
+   عشان ما يغطيش آخر صف في الجدول (وبيتحسب تاني على الموبايل لما النص يلف). */
+let __opsBodyPadOrig = null;
+function opsSyncBannerPadding() {
+    try {
+        const d = document.getElementById('opsDataBar');
+        const body = document.body;
+        if (!body) return;
+        const showing = !!d && d.style.display !== 'none' && d.offsetHeight > 0;
+        if (showing) {
+            if (__opsBodyPadOrig === null) __opsBodyPadOrig = body.style.paddingBottom || '';
+            body.style.paddingBottom = (d.offsetHeight + 10) + 'px';
+        } else if (__opsBodyPadOrig !== null) {
+            body.style.paddingBottom = __opsBodyPadOrig;
+            __opsBodyPadOrig = null;
+        }
+    } catch (e) {}
+}
+try {
+    if (!window.__opsBannerResizeBound) {
+        window.__opsBannerResizeBound = true;
+        window.addEventListener('resize', function () { opsSyncBannerPadding(); });
+        window.addEventListener('orientationchange', function () { setTimeout(opsSyncBannerPadding, 150); });
+    }
+} catch (e) {}
+
+function hideOpsDataBanner() {
+    try {
+        const d = document.getElementById('opsDataBar');
+        if (d) d.style.display = 'none';
+        opsSyncBannerPadding();
+    } catch (e) {}
+}
+
 async function syncMasterOperationsSettingsDoc() {
     saveToLocalCacheImmediately();
     const badge = document.getElementById('opsAutoSaveStatus');
@@ -279,7 +385,7 @@ async function loadAllOperationsData() {
             compConfigSnap,
             kpisSnap,
             campsSnap
-        ] = await Promise.all([
+        ] = await Promise.race([Promise.all([
             getDocs(collection(db, 'teams')),
             getDocs(collection(db, 'properties')),
             getDocs(collection(db, 'cancellations')).catch(() => ({ docs: [] })),
@@ -287,13 +393,32 @@ async function loadAllOperationsData() {
             getDoc(doc(db, 'settings', 'companyConfig')).catch(() => null),
             getDocs(collection(db, 'operations_kpis')).catch(() => ({ docs: [] })),
             getDocs(collection(db, 'operations_campaigns')).catch(() => ({ docs: [] }))
-        ]);
+        ]), new Promise((_, rej) => setTimeout(() => rej(new Error('ops-load-timeout')), 15000))]);
 
-        state.teams = teamsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+        const serverReached = !(propsSnap && propsSnap.metadata && propsSnap.metadata.fromCache);
+        let rawProps = propsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+        let rawTeams = teamsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+        let rawCancels = cancelsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
 
-        const rawProps = propsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+        /* لو السيرفر مجابش (قراءة من الكاش المحلي أو صفر وحدات) بنعرض آخر نسخة محفوظة مع شريط واضح،
+           بدل ما التقارير تطلع فاضية والناس تفتكر إن مفيش بيعات. */
+        if (!serverReached || rawProps.length === 0) {
+            const saved = restoreOpsDataCache();
+            if (saved) {
+                rawProps = saved.properties;
+                rawTeams = saved.teams;
+                rawCancels = saved.cancellations;
+                showOpsDataBanner('cache', saved.savedAt);
+            } else {
+                showOpsDataBanner('failed', null);
+            }
+        } else {
+            hideOpsDataBanner();
+        }
+
+        state.teams = rawTeams;
         state.properties = deduplicateProperties(rawProps);
-        state.cancellations = cancelsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+        state.cancellations = rawCancels;
 
         kpisSnap.docs.forEach(d => {
             state.kpiStore[d.id] = { id: d.id, ...d.data() };
@@ -349,6 +474,7 @@ async function loadAllOperationsData() {
         }
 
         saveToLocalCacheImmediately();
+        if (serverReached && rawProps.length > 0) saveOpsDataCache();
 
         if (state.teams.length > 0) {
             state.selectedTeamId = state.teams[0].id;
@@ -374,6 +500,26 @@ async function loadAllOperationsData() {
         refreshCampaignReportUI();
     } catch (e) {
         console.error('Error loading operations data:', e);
+        const saved = restoreOpsDataCache();
+        if (saved) {
+            state.properties = deduplicateProperties(saved.properties);
+            state.teams = saved.teams;
+            state.cancellations = saved.cancellations;
+            showOpsDataBanner('cache', saved.savedAt);
+            try {
+                renderSalesMonthsBar();
+                renderCampMonthsBar();
+                renderTeamsButtons();
+                renderTeamMembersButtons();
+                populateDailyLogAgentDropdown();
+                populateCampMatrixTeamDropdown();
+                refreshSalesReportUI();
+                renderCampaignSelectDropdown();
+                refreshCampaignReportUI();
+            } catch (e2) { console.error('ops render after cache restore failed:', e2); }
+        } else {
+            showOpsDataBanner('failed', null);
+        }
     }
 }
 
@@ -2264,4 +2410,3 @@ window.exportOpsExcel = () => {
     }
     plainKpi();
 };
-
