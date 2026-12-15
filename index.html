@@ -1929,7 +1929,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     var fails = 0, level = 0;
     if (st && st.slow && now - (st.t || 0) < 24 * 3600 * 1000) { fails = (st.fails || 0) + 1; level = fails >= 2 ? 2 : 1; }
     function save(o) { try { localStorage.setItem(K, JSON.stringify(o)); } catch (e) {} }
-    function clearAqariKeys() { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('aqari_demo1e387::aqari_fcache_v3_') === 0 || k.indexOf('aqari_demo1e387::aqari_sold_booked_cache_') === 0) localStorage.removeItem(k); }); sessionStorage.removeItem('aqari_demo1e387::realstate_properties_cache_v1'); } catch (e) {} }
+    function clearAqariKeys() { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('aqari_demo1e387::aqari_fcache_v3_') === 0 || k.indexOf('aqari_demo1e387::aqari_sold_booked_cache_') === 0) localStorage.removeItem(k); }); sessionStorage.removeItem('realstate_properties_cache_v1'); } catch (e) {} }
     function delDb(n) {
         try {
             var q = indexedDB.deleteDatabase(n);

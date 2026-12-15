@@ -2155,7 +2155,7 @@
                 }
                 localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
                 localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_ts_v5', String(Date.now()));
-                sessionStorage.removeItem('aqari_demo1e387::realstate_properties_cache_v1');
+                sessionStorage.removeItem('realstate_properties_cache_v1');
             } catch (_) {}
             if (typeof window.updateDashboardPulse === 'function') window.updateDashboardPulse();
 
@@ -7149,7 +7149,7 @@ window.executeBulkPriceUpdate = async () => {
             doneCount += chunkDone;
             skippedCount += chunkSkipped;
         }
-        try { sessionStorage.removeItem('aqari_demo1e387::realstate_properties_cache_v1'); } catch (_) {}
+        try { sessionStorage.removeItem('realstate_properties_cache_v1'); } catch (_) {}
         if (typeof window.renderTable === 'function') window.renderTable();
         if (typeof window.updateDashboardPulse === 'function') window.updateDashboardPulse();
         if (window.addLog) window.addLog(`تحديث أسعار مجمع لعمارة (${area}): ${actionWord} ${Math.abs(delta)} ج/متر على ${doneCount} وحدة`);
