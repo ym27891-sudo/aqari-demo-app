@@ -539,7 +539,7 @@ const liveIO = {
     }
 };
 const getIO = () => window.__biIO || liveIO;
-const clearCaches = () => { try { Object.keys(localStorage).forEach(k => { if (k.indexOf('aqari_fcache_v3_col:properties') === 0 || k.indexOf('aqari_sold_booked_cache_') === 0) localStorage.removeItem(k); }); } catch (_) {} };
+const clearCaches = () => { try { Object.keys(localStorage).forEach(k => { if (k.indexOf('aqari_fcache_v3_col:properties') === 0 || k.indexOf('aqari_demo1e387::aqari_sold_booked_cache_') === 0) localStorage.removeItem(k); }); } catch (_) {} };
 const W = (v) => { if (typeof window.salesImportWritableImage !== 'function') throw new Error('salesImportWritableImage غير متاحة'); return window.salesImportWritableImage(v); };
 
 // قراءة طازجة من السيرفر لفحص التكرار والدمج (قراءة واحدة لمجموعة properties)

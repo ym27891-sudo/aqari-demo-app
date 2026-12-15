@@ -279,7 +279,7 @@ window.cleanDuplicatePropertiesFromDB = async () => {
         if (ops > 0) commits.push(batch.commit());
         await Promise.all(commits);
         // الكاش المحلي لقائمة الوحدات بقى قديم بعد الحذف: نمسحه عشان ما تظهرش النسخ المحذوفة
-        try { Object.keys(localStorage).forEach(k => { if (k.indexOf('aqari_fcache_v3_col:properties') === 0 || k.indexOf('aqari_sold_booked_cache_') === 0) localStorage.removeItem(k); }); } catch (_) {}
+        try { Object.keys(localStorage).forEach(k => { if (k.indexOf('aqari_fcache_v3_col:properties') === 0 || k.indexOf('aqari_demo1e387::aqari_sold_booked_cache_') === 0) localStorage.removeItem(k); }); } catch (_) {}
 
         { const gone = new Set(dups.map(x => x.loserId)); window.dataStore = window.deduplicatePropertiesSmart(allDocs.filter(d => !gone.has(d.id))); }
         if (window.renderTable) window.renderTable();
@@ -375,7 +375,7 @@ window.deleteProperty = async (id, code) => {
             // الوحدة المحذوفة تتشال كمان من كاش المباع والمحجوز (في الذاكرة وفي المتصفح) عشان نسخة قديمة منها ماترجعش
             try {
                 if (window.soldAndBookedCache instanceof Map) window.soldAndBookedCache.delete(id);
-                const ck = 'aqari_sold_booked_cache_v5';
+                const ck = 'aqari_demo1e387::aqari_sold_booked_cache_v5';
                 const raw = localStorage.getItem(ck);
                 if (raw) { const arr = JSON.parse(raw); if (Array.isArray(arr)) localStorage.setItem(ck, JSON.stringify(arr.filter(x => x && x.id !== id))); }
                 if (typeof window.renderTable === 'function') window.renderTable();
@@ -405,7 +405,7 @@ window.__renderTableNow = () => {
        مينفعش نشيل بيها وحدة من كاش المباع: كانت بترجّع الوحدة المباعة "متاح" بعد أي ريلود. */
     const __propsDataTs = Number(window.__propsDataTs || 0);
     let __soldCacheTs = 0;
-    try { __soldCacheTs = Number(localStorage.getItem('aqari_sold_booked_cache_ts_v5') || 0); } catch (e) {}
+    try { __soldCacheTs = Number(localStorage.getItem('aqari_demo1e387::aqari_sold_booked_cache_ts_v5') || 0); } catch (e) {}
     const __propsIsNewer = !__propsDataTs || __propsDataTs > __soldCacheTs;
     if (window.soldAndBookedCache && window.soldAndBookedCache.size > 0) {
         const byId = new Map();
@@ -431,8 +431,8 @@ window.__renderTableNow = () => {
         });
         if (cacheCleaned) {
             try {
-                localStorage.setItem('aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
-                localStorage.setItem('aqari_sold_booked_cache_ts_v5', String(Date.now()));
+                localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
+                localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_ts_v5', String(Date.now()));
             } catch (_) {}
         }
         rawList = Array.from(byId.values());

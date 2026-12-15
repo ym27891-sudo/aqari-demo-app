@@ -9,7 +9,7 @@
 import { db, auth } from './firebase-config.js';
 import { collection, addDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-const LOG_KEY = 'aqari_boot_log_v1';
+const LOG_KEY = 'aqari_demo1e387::aqari_boot_log_v1';
 const MAX_SEND = 6;
 
 if (!window.__techErrorsOn) {
@@ -63,7 +63,7 @@ if (!window.__techErrorsOn) {
         /* منع التكرار بين التابات: كل سجل له مفتاح ثابت (وقت + نوع) بنحجزه في localStorage
            قبل أي شبكة، فلو تاب تاني حاول يرفع نفس السجل بيلاقيه محجوز ويتخطاه.
            قبل كده نفس السجل اترفع ٣ مرات لأن كل تاب رفعه قبل ما علامة sent تتخزن. */
-        const sid = 'aqari_te_sent_' + String(r.t || '') + '_' + String(r.kind || '').slice(0, 20);
+        const sid = 'aqari_demo1e387::aqari_te_sent_' + String(r.t || '') + '_' + String(r.kind || '').slice(0, 20);
         try {
           if (localStorage.getItem(sid)) { r.sent = true; changed = true; continue; }
           localStorage.setItem(sid, '1');

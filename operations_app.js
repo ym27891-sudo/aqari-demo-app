@@ -35,8 +35,8 @@ const esc = (v) => String(v == null ? '' : v).replace(/[&<>"'`]/g, (c) => ({ '&'
 // ==========================================
 // 1. الدوال المساعدة والحالة العامة
 // ==========================================
-const LOCAL_STORAGE_OPS_KEY = 'aqari_operations_master_store_v2';
-const LOCAL_VAULT_KEY = 'aqari_ops_vault_v1';
+const LOCAL_STORAGE_OPS_KEY = 'aqari_demo1e387::aqari_operations_master_store_v2';
+const LOCAL_VAULT_KEY = 'aqari_demo1e387::aqari_ops_vault_v1';
 const ALL_CAMPAIGNS_KEY = '__ALL_CAMPAIGNS__';
 
 const formatMoney = (num, decimals = 0) => {
@@ -155,7 +155,7 @@ function saveToLocalCacheImmediately() {
 /* ===== حماية من الفراغ الكاذب =====
    لو قراءة السيرفر فشلت أو رجعت من الكاش فاضي، بنستخدم آخر نسخة كاملة محفوظة على الجهاز
    وبنعرض شريط واضح فيه وقت النسخة وزرار إعادة محاولة. مفيش جدول فاضي من غير سبب ظاهر. */
-const OPS_DATA_CACHE_KEY = 'aqari_ops_data_cache_v1';
+const OPS_DATA_CACHE_KEY = 'aqari_demo1e387::aqari_ops_data_cache_v1';
 
 function saveOpsDataCache() {
     try {

@@ -257,9 +257,9 @@ window.showSupportScreen = async (user, opts) => {
   var EX = window.__AQARI_EX || null;
   var _eeUrl = new URL('./error_explain.js', import.meta.url).href + '?v=' + encodeURIComponent(window.__AQARI_BUILD || '1');
   var exReady = EX ? Promise.resolve() : import(_eeUrl).then(function (m) { EX = m; window.__AQARI_EX = m; }).catch(function () { EX = null; });
-  var ST_KEY = 'aqari_err_status_v1';
-  function readOv() { try { return JSON.parse(localStorage.getItem(ST_KEY || 'aqari_err_status_v1') || '{}') || {}; } catch (e) { return {}; } }
-  function writeOv(m) { try { localStorage.setItem(ST_KEY || 'aqari_err_status_v1', JSON.stringify(m)); } catch (e) {} }
+  var ST_KEY = 'aqari_demo1e387::aqari_err_status_v1';
+  function readOv() { try { return JSON.parse(localStorage.getItem(ST_KEY || 'aqari_demo1e387::aqari_err_status_v1') || '{}') || {}; } catch (e) { return {}; } }
+  function writeOv(m) { try { localStorage.setItem(ST_KEY || 'aqari_demo1e387::aqari_err_status_v1', JSON.stringify(m)); } catch (e) {} }
   function sharedOf(r, ov) { return (r && (r.status === 'fixed' || r.status === 'new')) ? r.status : ((ov && ov[r.id]) || ''); }
   function isShared(r) { return !!(r && (r.status === 'fixed' || r.status === 'new')); }
 

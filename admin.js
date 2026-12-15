@@ -388,8 +388,8 @@ window.handleStatusChangeTrigger = (id, value, code) => {
                 if (window.soldAndBookedCache instanceof Map) {
                     window.soldAndBookedCache.delete(id);
                     try {
-                        localStorage.setItem('aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
-                        localStorage.setItem('aqari_sold_booked_cache_ts_v5', String(Date.now()));
+                        localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
+                        localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_ts_v5', String(Date.now()));
                     } catch (_) {}
                 }
                 try { sessionStorage.removeItem('realstate_properties_cache_v1'); } catch (_) {}
