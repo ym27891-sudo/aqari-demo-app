@@ -1,6 +1,6 @@
 // auth.js
 import { db, auth, rtdb } from './firebase-config.js';
-import { collection, onSnapshot, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, setDoc, query, orderBy, limit, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { collection, onSnapshot, doc, getDoc, getDocFromCache, getDocFromServer, getDocs, getDocsFromServer, setDoc, query, orderBy, limit, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail, RecaptchaVerifier, signInWithPhoneNumber } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { ref, set, onValue, onDisconnect, remove } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
 
@@ -165,6 +165,14 @@ window.forceSyncPropertiesData = async () => {
     }
 };
 
+try {
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden && window.__aqariPermsDirty && typeof window.applyPermissionsToUI === 'function') {
+            try { window.applyPermissionsToUI(); } catch (e) {}
+        }
+    });
+} catch (e) {}
+
 window.ensureForceSyncButton = () => {
     if (document.getElementById('forceSyncBtn')) return;
     const target = document.getElementById('appSection') || document.body;
@@ -187,12 +195,29 @@ const __handleAuthState = async (user) => {
         window.__aqariAuthReady = true;
         if (window.__aqariStep) window.__aqariStep('auth-state', 'signed-in');
         
-        let userDoc;
+        let userDoc = null;
+        /* ===== إصلاح تعليق الإقلاع (2026-12-15) =====
+           ملف المستخدم كان بيتقرا من السيرفر بس. لو قناة Firestore مش قايمة، القراءة تعلّق
+           (السجل: BOOT_HANG عند user-doc لمدة 20 ثانية) والشاشة تقف رغم إن بيانات الدخول
+           محفوظة على الجهاز. الترتيب الجديد: كاش الأول (فوري) → السيرفر لو الكاش فاضي →
+           كل محاولة بسقف زمني بيقفلها، ومن غير محاولات متراكمة. */
+        let __fromCache = false;
         try {
-            userDoc = await withTimeout(getDocFromServer(doc(db, 'users', user.uid)), 8000, 'users-doc');
-        } catch (e) {
-            console.warn('Server read of user doc failed, falling back to cache', e);
-            userDoc = await getDoc(doc(db, 'users', user.uid));
+            userDoc = await getDocFromCache(doc(db, 'users', user.uid));
+            __fromCache = !!(userDoc && userDoc.exists && userDoc.exists());
+        } catch (e) { __fromCache = false; }
+        if (!__fromCache) {
+            try {
+                userDoc = await withTimeout(getDocFromServer(doc(db, 'users', user.uid)), 8000, 'users-doc');
+            } catch (e) {
+                console.warn('Server read of user doc failed, falling back to cache', e);
+                try { userDoc = await withTimeout(getDoc(doc(db, 'users', user.uid)), 6000, 'users-doc-cache'); } catch (e2) { userDoc = null; }
+            }
+        }
+        if (!userDoc) {
+            if (window.__aqariLog) window.__aqariLog('BOOT_HANG', { msg: 'ملف المستخدم مش موجود لا في الكاش ولا من السيرفر — المحاولة اتقفلت بدل ما تفضل معلقة', step: 'user-doc', elapsed: 14000 });
+            if (typeof window.__aqariBootFail === 'function') { window.__aqariBootFail('تعذر قراءة بيانات حسابك. اتأكد من النت وحدّث الصفحة.'); return; }
+            throw new Error('user-doc-unavailable');
         }
         
         // 💡 الحل الجذري: لو الحساب اتعمل في فايربيز بس الداتابيز رفضته، ننشئ له ملف إجباري برتبة (قيد المراجعة)
@@ -228,6 +253,26 @@ const __handleAuthState = async (user) => {
         }
         window.currentUserTeamId = userDoc.data().teamId || '';
         if (window.__aqariStep) window.__aqariStep('user-doc', window.currentUserRole);
+        /* الكاش كفّل الدخول؛ بنجيب الحقيقة من السيرفر في الخلفية ونطبّق الفرق غير الحسّاس
+           (الاسم والتيم). لو الدور مختلف بنسجله في السجل ومش بنقلبه في نص الجلسة. */
+        if (__fromCache) {
+            setTimeout(() => {
+                try {
+                    getDocFromServer(doc(db, 'users', user.uid)).then((fresh) => {
+                        if (!fresh || !fresh.exists()) return;
+                        const d = fresh.data() || {};
+                        const r = String(d.role || '').trim();
+                        if (r && r.toLowerCase() !== String(window.currentUserRole || '').toLowerCase()) {
+                            if (window.__aqariLog) window.__aqariLog('ROLE_MISMATCH', { msg: 'دور مختلف بين الكاش والسيرفر: ' + r + ' / ' + window.currentUserRole, step: 'user-doc' });
+                        }
+                        const t = d.teamId || '';
+                        if (t !== (window.currentUserTeamId || '')) { window.currentUserTeamId = t; if (typeof window.applyPermissionsToUI === 'function') window.applyPermissionsToUI(); }
+                        const nm = d.name || '';
+                        if (nm && nm !== window.currentUserName) { window.currentUserName = nm; window.loggedInUserName = nm; }
+                    }).catch(() => {});
+                } catch (e) {}
+            }, 1200);
+        }
         window.currentUserName = userDoc.data().name || '';
         window.loggedInUserName = window.currentUserName;
         
@@ -396,6 +441,10 @@ onAuthStateChanged(auth, (user) => {
 });
 
 window.applyPermissionsToUI = () => {
+    /* التاب المخفي: مفيش داعي نبني DOM ونحسب صلاحيات كل ~3 ثواني والشاشة مقفولة.
+       بنعلّم إن فيه شغل مستحق وبننفذه مرة واحدة لما التاب يرجع يبان. */
+    if (document.hidden) { window.__aqariPermsDirty = true; return; }
+    window.__aqariPermsDirty = false;
     const basePermissions = {
         canAddProp: false,
         canEditProp: false,
@@ -1462,4 +1511,3 @@ window.logout = () => signOut(auth).then(() => { window.isListenersAttached = fa
     new MutationObserver(prefill).observe(document.documentElement, { childList: true, subtree: true });
     prefill();
 })();
-
