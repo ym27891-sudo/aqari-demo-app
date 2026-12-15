@@ -715,7 +715,8 @@ window.loadCommissionsReport = async function() {
         }
         
         data = data.filter(p => {
-            if (!p.salePostedAt) return false; // بوابة العمولة: مبيعات مؤكدة (اترحل قيد بيعها) بس
+            // بوابة العمولة: مبيعة مؤكدة (اترحل قيدها) أو مبيعة قديمة ليها تاريخ. القيد مش شرط (قرار ١٠ ديسمبر).
+            if (!p.salePostedAt && !(p.statusDate || p.saleDate || p.contractDate || p.priceAtSale)) return false;
             let saleDate = p.statusDate || p.date || p.saleDate || '';
             if (!saleDate) return false;
             if (fromD && fromD.value || toD && toD.value) {
@@ -3122,9 +3123,43 @@ async function resolveFinanceAccess(user) {
     }
 }
 
-onAuthStateChanged(auth, async (user) => {
-    if (!user) { window.location.replace('index.html'); return; }
-    try { await resolveFinanceAccess(user); } catch (e) { console.error('finance access', e); finIsAdmin = false; finPerms = {}; }
+/* فشل مؤقت (شبكة/مهلة/سيرفر مشغول) مش رفض صلاحية: كان أي إيرور هنا بيتحول لـ«مش أدمن»
+   وبيطرده من الصفحة برسالة صلاحيات. نفس فكرة isTransient في hr.js. */
+function finIsTransient(e) {
+    const c = String((e && (e.code || e.message)) || '');
+    return /unavailable|deadline-exceeded|internal|resource-exhausted|cancelled|network-request-failed|offline|timeout/i.test(c);
+}
+function finHideRetry() {
+    const b = document.getElementById('finBootErr');
+    if (b && b.parentNode) b.parentNode.removeChild(b);
+}
+function finShowRetry(e, user) {
+    try { document.body.style.visibility = 'visible'; } catch (err) { }
+    let box = document.getElementById('finBootErr');
+    if (!box) {
+        box = document.createElement('div');
+        box.id = 'finBootErr';
+        box.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(243,244,246,.96);direction:rtl;font-family:Cairo,system-ui,sans-serif;padding:16px';
+        document.body.appendChild(box);
+    }
+    const code = String((e && (e.code || e.message)) || e).slice(0, 120);
+    box.innerHTML = '<div style="max-width:460px;background:#fff;border:1px solid #e2e0da;border-radius:14px;padding:22px;text-align:center;color:#5b5b57;line-height:1.9">' +
+        '<b style="display:block;margin-bottom:6px;color:#2b2b28;font-size:15px">تعذر الاتصال بالسيرفر</b>' +
+        'الصفحة محتاجة اتصال بقاعدة البيانات. البيانات والصلاحيات ما اتقرتش، فمفيش أي حكم على صلاحيتك.' +
+        '<details style="margin-top:10px;font-size:11px;color:#8a8a84"><summary style="cursor:pointer;outline:none">تفاصيل</summary><div style="margin-top:6px;direction:ltr">' + code + '</div></details>' +
+        '<button type="button" id="finRetryBtn" style="margin-top:14px;background:#4f6f8f;color:#fff;border:1px solid #3d5a78;border-radius:10px;padding:9px 22px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit">إعادة المحاولة</button>' +
+        '</div>';
+    const btn = document.getElementById('finRetryBtn');
+    if (btn) btn.onclick = function () { finHideRetry(); finBoot(user); };
+}
+async function finBoot(user) {
+    try {
+        await resolveFinanceAccess(user);
+    } catch (e) {
+        if (finIsTransient(e)) { finShowRetry(e, user); return; }
+        console.error('finance access', e);
+        finIsAdmin = false; finPerms = {};
+    }
     finReady = true;
     const first = FIN_TAB_ORDER.find(finCanOpen);
     if (!first) {
@@ -3132,11 +3167,14 @@ onAuthStateChanged(auth, async (user) => {
         window.location.replace('index.html');
         return;
     }
+    finHideRetry();
     installFinanceWriteGuards();
     applyFinanceAccess();
     document.body.style.visibility = 'visible';
     window.switchFinanceSheet(first);
+}
+onAuthStateChanged(auth, (user) => {
+    if (!user) { window.location.replace('index.html'); return; }
+    finBoot(user);
 });
-
-
 
