@@ -196,30 +196,38 @@ const __handleAuthState = async (user) => {
         if (window.__aqariStep) window.__aqariStep('auth-state', 'signed-in');
         
         let userDoc = null;
-        /* ===== إصلاح تعليق الإقلاع (2026-12-15) =====
-           ملف المستخدم كان بيتقرا من السيرفر بس. لو قناة Firestore مش قايمة، القراءة تعلّق
-           (السجل: BOOT_HANG عند user-doc لمدة 20 ثانية) والشاشة تقف رغم إن بيانات الدخول
-           محفوظة على الجهاز. الترتيب الجديد: كاش الأول (فوري) → السيرفر لو الكاش فاضي →
-           كل محاولة بسقف زمني بيقفلها، ومن غير محاولات متراكمة. */
+        /* ===== مسار الإقلاع: خلف علم، مقفول افتراضيًا (2026-12-15) =====
+           العلم ON: كاش الأول (فوري) ثم السيرفر في الخلفية، وكل محاولة بسقف بيقفلها.
+           العلم OFF (الافتراضي): نفس السلوك القديم بالحرف — قراءة سيرفر بدون سقف
+           وبعدها كاش، عشان أي قراءة متأخرة تترسم بدل ما الإقلاع يتقفل على سبينر ميت. */
+        const __CACHE_FIRST = (window.__AQARI_CACHE_FIRST === true);
         let __fromCache = false;
-        try {
-            userDoc = await getDocFromCache(doc(db, 'users', user.uid));
-            __fromCache = !!(userDoc && userDoc.exists && userDoc.exists());
-        } catch (e) { __fromCache = false; }
-        if (!__fromCache) {
+        if (__CACHE_FIRST) {
             try {
-                userDoc = await withTimeout(getDocFromServer(doc(db, 'users', user.uid)), 8000, 'users-doc');
+                userDoc = await getDocFromCache(doc(db, 'users', user.uid));
+                __fromCache = !!(userDoc && userDoc.exists && userDoc.exists());
+            } catch (e) { __fromCache = false; }
+            if (!__fromCache) {
+                try {
+                    userDoc = await withTimeout(getDocFromServer(doc(db, 'users', user.uid)), 8000, 'users-doc');
+                } catch (e) {
+                    console.warn('Server read of user doc failed, falling back to cache', e);
+                    try { userDoc = await withTimeout(getDoc(doc(db, 'users', user.uid)), 6000, 'users-doc-cache'); } catch (e2) { userDoc = null; }
+                }
+            }
+            if (!userDoc) {
+                if (window.__aqariLog) window.__aqariLog('BOOT_HANG', { msg: 'ملف المستخدم مش موجود لا في الكاش ولا من السيرفر — المحاولة اتقفلت', step: 'user-doc', elapsed: 14000 });
+                if (typeof window.__aqariBootFail === 'function') { window.__aqariBootFail('تعذر قراءة بيانات حسابك. اتأكد من النت وحدّث الصفحة.'); return; }
+                throw new Error('user-doc-unavailable');
+            }
+        } else {
+            try {
+                userDoc = await getDocFromServer(doc(db, 'users', user.uid));
             } catch (e) {
                 console.warn('Server read of user doc failed, falling back to cache', e);
-                try { userDoc = await withTimeout(getDoc(doc(db, 'users', user.uid)), 6000, 'users-doc-cache'); } catch (e2) { userDoc = null; }
+                userDoc = await getDoc(doc(db, 'users', user.uid));
             }
         }
-        if (!userDoc) {
-            if (window.__aqariLog) window.__aqariLog('BOOT_HANG', { msg: 'ملف المستخدم مش موجود لا في الكاش ولا من السيرفر — المحاولة اتقفلت بدل ما تفضل معلقة', step: 'user-doc', elapsed: 14000 });
-            if (typeof window.__aqariBootFail === 'function') { window.__aqariBootFail('تعذر قراءة بيانات حسابك. اتأكد من النت وحدّث الصفحة.'); return; }
-            throw new Error('user-doc-unavailable');
-        }
-        
         // 💡 الحل الجذري: لو الحساب اتعمل في فايربيز بس الداتابيز رفضته، ننشئ له ملف إجباري برتبة (قيد المراجعة)
         if (!userDoc.exists()) {
             await setDoc(doc(db, 'users', user.uid), { 
