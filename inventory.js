@@ -279,7 +279,7 @@ window.cleanDuplicatePropertiesFromDB = async () => {
         if (ops > 0) commits.push(batch.commit());
         await Promise.all(commits);
         // الكاش المحلي لقائمة الوحدات بقى قديم بعد الحذف: نمسحه عشان ما تظهرش النسخ المحذوفة
-        try { Object.keys(localStorage).forEach(k => { if (k.indexOf('aqari_fcache_v3_col:properties') === 0 || k.indexOf('aqari_demo1e387::aqari_sold_booked_cache_') === 0) localStorage.removeItem(k); }); } catch (_) {}
+        try { Object.keys(localStorage).forEach(k => { if (k.indexOf('aqari_demo1e387::aqari_fcache_v3_col:properties') === 0 || k.indexOf('aqari_demo1e387::aqari_sold_booked_cache_') === 0) localStorage.removeItem(k); }); } catch (_) {}
 
         { const gone = new Set(dups.map(x => x.loserId)); window.dataStore = window.deduplicatePropertiesSmart(allDocs.filter(d => !gone.has(d.id))); }
         if (window.renderTable) window.renderTable();
