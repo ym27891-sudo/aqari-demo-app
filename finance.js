@@ -219,7 +219,31 @@ window.showRoleDetailsByIdx = (ri) => {
 
 window.showRoleDetails = (roleName, permsStr) => {
     let perms = {};
-    try { perms = JSON.parse(String(permsStr || '{}').replace(/'/g, '"')); } catch (e) { perms = {}; }
+    let permsUnreadable = false;
+    try { perms = JSON.parse(String(permsStr || '{}').replace(/'/g, '"')); }
+    catch (e) { permsUnreadable = true; }
+    /* نص مش مقروء مش معناه «مفيش صلاحيات»: بنحاول نقرا من المصدر الحقيقي، ولو فشل بنقول
+       إننا مش قادرين نقرا، مش إن الرتبة فاضية. */
+    if (permsUnreadable) {
+        const fresh = (window.rolesStore || []).find(r => r && r.name === roleName);
+        if (fresh && fresh.perms && typeof fresh.perms === 'object') { perms = fresh.perms; permsUnreadable = false; }
+    }
+    if (permsUnreadable) {
+        document.getElementById('roleDetailsModalDyn')?.remove();
+        const escE = window.escapeHtml || ((s) => String(s));
+        const mErr = document.createElement('div');
+        mErr.id = 'roleDetailsModalDyn';
+        mErr.className = 'fixed inset-0 bg-slate-900/80 flex items-center justify-center p-4 z-[12000] font-black';
+        mErr.innerHTML = '<div class="bg-white rounded-2xl p-5 w-full max-w-md text-right shadow-2xl">' +
+            '<div class="flex justify-between items-center border-b border-slate-100 pb-3 mb-3"><h3 class="text-navy text-sm">🛡️ صلاحيات رتبة: <span class="text-blue-600">' + escE(roleName || '') + '</span></h3>' +
+            '<button id="roleDetailsErrClose" class="text-2xl text-red-500 hover:text-red-700 transition">&times;</button></div>' +
+            '<p class="text-center text-slate-600 text-xs font-bold py-4">تعذر قراءة صلاحيات الرتبة دي. ده مش معناه إنها من غير صلاحيات — البيانات ما اتقريتش.</p>' +
+            '<div class="text-center"><button id="roleDetailsRetry" class="bg-[#4f6f8f] text-white border border-[#3d5a78] rounded-lg px-5 py-2 text-xs font-black">إعادة المحاولة</button></div></div>';
+        document.body.appendChild(mErr);
+        document.getElementById('roleDetailsErrClose').onclick = () => mErr.remove();
+        document.getElementById('roleDetailsRetry').onclick = () => { mErr.remove(); window.showRoleDetails(roleName, permsStr); };
+        return;
+    }
     const granted = Object.keys(perms).filter(k => perms[k] === true);
     const labels = window.ROLE_PERM_LABELS_AR || {};
     const esc = window.escapeHtml || ((s) => String(s));
@@ -1284,4 +1308,3 @@ window.renderCustomersTab = () => {
     });
     tbody.innerHTML = htmlBuffer;
 };
-
