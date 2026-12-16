@@ -484,8 +484,18 @@ window.__AQARI_INSTR = 'INSTR-20261216i';
         board: ['renderBoardRequests', 'renderTLRequests'],
         support: ['listenToSupportChat', 'renderAdminSupportUsers'],
         archive: ['renderArchiveTab', 'renderArchiveTabRetry', 'renderCustomersTab'],
-        activity: []   /* the agent_activity subscription is already short-circuited inside the shim */
+        activity: [],  /* the agent_activity subscription is already short-circuited inside the shim */
+        /* the map is a separate page (map.html, its own Leaflet load); on index.html these are the only
+           entry points, so skipping them keeps the page from navigating away to it */
+        map: ['openMap', 'openAdminMap', 'renderMapMarkers'],
+        assistant: ['openAssistant', 'toggleAssistant', 'renderAssistant'],
+        whatsnew: ['openWhatsNew', 'showWhatsNew', 'renderWhatsNew', 'markWhatsNewSeen']
     };
+    /* assistant.js, whatsnew.js and user_limit.js are injected by ui.js at load, each behind a flag it
+       checks first. Setting the flag here, before ui.js runs, stops the script being added at all - which
+       is a real skip of the whole module rather than a no-op on one function. */
+    try { if (SKIP.assistant || SKIP.all) window.__aqariAssistantLoaded = true; } catch (e) {}
+    try { if (SKIP.whatsnew || SKIP.all) window.__aqariWhatsNewLoader = true; } catch (e) {}
     var skipApplied = {}, skipReported = false;
     function applySkips() {
         var changed = false;
