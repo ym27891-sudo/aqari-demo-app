@@ -19,7 +19,7 @@
    بيشتغل قبل أي ملف تاني، ويسجل خطوات الإقلاع وأي تعليق أو خطأ حتى قبل تسجيل الدخول،
    عشان شاشة المشكلة تعرض السبب الحقيقي بدل "no logged error". مفيش أي قراءة أو كتابة على السيرفر هنا. */
 (function () {
-    var LOG_KEY = 'aqari_boot_log_v1', MAX = 30;
+    var LOG_KEY = 'aqari_demo1e387::aqari_boot_log_v1', MAX = 30;
     window.__aqariBootSteps = [];
     /* عدّاد خطوات الإقلاع في شاشة التحميل: بيعرض الخطوة الحالية ورقمها من الإجمالي
        عشان المستخدم يشوف إن النظام شغال مش واقف. نص بس، مفيش تغيير في منطق التحميل. */
@@ -113,7 +113,7 @@
        على طول، ومرة عند الإقلاع كمان لو موجودة من نسخة قديمة. مش بنستنى الحذف ومش بنعطّل أي حاجة. */
     function dropProbeDb() {
         try {
-            var q = indexedDB.deleteDatabase('aqari_idb_probe');
+            var q = indexedDB.deleteDatabase('aqari_demo1e387::aqari_idb_probe');
             q.onerror = function () {};
             q.onblocked = function () {};
             q.onsuccess = function () {};
@@ -123,7 +123,7 @@
     try {
         if (indexedDB.databases) {
             indexedDB.databases().then(function (a) {
-                (a || []).forEach(function (d) { if (d && d.name === 'aqari_idb_probe') dropProbeDb(); });
+                (a || []).forEach(function (d) { if (d && d.name === 'aqari_demo1e387::aqari_idb_probe') dropProbeDb(); });
             }).catch(function () {});
         }
     } catch (e) {}
@@ -148,7 +148,7 @@
         }
     }, 8000);
     window.__aqariProbeDb = probe;
-    window.__aqariIDB = probe('aqari_idb_probe', 2500).then(function (s) {
+    window.__aqariIDB = probe('aqari_demo1e387::aqari_idb_probe', 2500).then(function (s) {
         window.__AQARI_STORAGE_STATE = s;
         window.__aqariStep('idb-probe', s);
         if (s !== 'ok') window.__aqariLog('IDB_UNAVAILABLE', { msg: 'تخزين المتصفح مش متاح: ' + s, step: 'storage', idb: s });
@@ -339,50 +339,110 @@
 })();
 </script>
 <script>
-/* ================= INSTRUMENTED BUILD - DEMO ONLY - TEMPORARY =================
-   Identity: window.__AQARI_INSTR. Build tag is pinned in the guard block below and the bump workflow
-   rewrites it together with version.json, so the guard compares equal and never reloads mid-run.
-   Storage, all written the moment each record happens:
-     aqari_instr_v1        S/E per wrapped call (dur + self), SNAP per snapshot callback, BOOT, READY
-     aqari_instr_long_v1   LONG - every main-thread task over 1000 ms, with start, end and duration
-     aqari_instr_guard_v1  GUARD - one per version check: the build it found, ours, and whether it reloads
-     aqari_instr_html_v1   HTML - every innerHTML assignment of 20000 characters or more, id and length
-   LONG, GUARD and HTML live in their own keys on purpose: a 57-second task or the one guard decision
-   must not be evicted by a thousand S/E pairs turning over the shared ring in seconds. */
-window.__AQARI_INSTR = 'INSTR-20261216e';
+/* ================= INSTRUMENTED BUILD i - DEMO ONLY - TEMPORARY =================
+   Identity: window.__AQARI_INSTR = 'INSTR-20261216i'
+   Changes from g, and the reason for each:
+   1. The instrument can no longer record itself. Every record path runs behind one re-entrancy guard, and the
+      instrument schedules its own work with the saved original queueMicrotask. In g the snapshot wrapper
+      scheduled its DRAIN through window.queueMicrotask after g had replaced that function, so the last
+      breadcrumb read "micro" and described the measuring, not the app.
+   2. Every wrapped entry carries a four-frame stack. A record now names its caller instead of its kind.
+   3. ?skip=a,b,c disables named subsystems without a new build. Each applied skip writes a SKIPREC naming the
+      functions it found and the ones that were not on the page yet.
+   Storage keys are suffixed _i so a g run cannot be confused with an i run.
+     aqari_instr_i_v1        S/E per wrapped call, SNAP, BOOT, READY
+     aqari_instr_i_long_v1   LONG50 - every main-thread task over 50 ms
+     aqari_instr_i_timer_v1  T - wrapped timer/rAF/idle/micro durations over 2 ms
+     aqari_instr_i_beat_v1   BEAT - 250 ms heartbeat and its gap
+     aqari_instr_i_bc        the breadcrumb: cur|n|ms|done|stack   (n counts every call, writes throttled to 1 ms)
+     aqari_instr_i_bc_prev   the previous run's last breadcrumb, read on this run as PREVBC
+     aqari_instr_i_skip      SKIPREC - which skips were applied
+   Nothing here changes what the app renders. */
+window.__AQARI_INSTR = 'INSTR-20261216i';
 (function () {
-    var KEY = 'aqari_instr_v1', CAP = 220, SEQ = 0, wraps = {};
-    var KEY_LONG = 'aqari_instr_long_v1', KEY_GUARD = 'aqari_instr_guard_v1', KEY_HTML = 'aqari_instr_html_v1';
-    var CAP_LONG = 20, CAP_GUARD = 20, CAP_HTML = 60;
+    var KEY = 'aqari_demo1e387::aqari_instr_i_v1', CAP = 220, SEQ = 0, wraps = {};
+    var KEY_LONG = 'aqari_demo1e387::aqari_instr_i_long_v1', KEY_GUARD = 'aqari_demo1e387::aqari_instr_i_guard_v1', KEY_HTML = 'aqari_demo1e387::aqari_instr_i_html_v1';
+    var KEY_TIMER = 'aqari_demo1e387::aqari_instr_i_timer_v1', KEY_BEAT = 'aqari_demo1e387::aqari_instr_i_beat_v1';
+    var CAP_LONG = 30, CAP_GUARD = 20, CAP_HTML = 60;
     var T0 = (window.performance && performance.now) ? performance.now() : Date.now();
     function now() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
+
+    /* ===== 1. never record the recording ===== */
+    var IN_REC = 0;
+    function G(fn) {
+        return function () {
+            if (IN_REC) return fn.apply(this, arguments);
+            IN_REC++;
+            try { return fn.apply(this, arguments); } finally { IN_REC--; }
+        };
+    }
+    var _qm0 = (typeof window.queueMicrotask === 'function') ? window.queueMicrotask.bind(window)
+             : function (f) { window.setTimeout(f, 0); };
+
     function readKey(k) { try { var a = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-    function push(k, cap, rec) {
+    var push = G(function (k, cap, rec) {
         rec.b = window.__AQARI_INSTR;
         try { var a = readKey(k); a.push(rec); if (a.length > cap) a = a.slice(a.length - cap); localStorage.setItem(k, JSON.stringify(a)); } catch (e) {}
         try { (window.__aqariInstr = window.__aqariInstr || []).push(rec); } catch (e) {}
+    });
+    var flush = function (rec) { push(KEY, CAP, rec); };
+    var flushLong = function (rec) { push(KEY_LONG, CAP_LONG, rec); };
+    var flushGuard = function (rec) { push(KEY_GUARD, CAP_GUARD, rec); };
+    var flushHtml = function (rec) { push(KEY_HTML, CAP_HTML, rec); };
+    window.__aqariInstrFlush = flushGuard;
+
+    /* ===== 2. the breadcrumb, now with the caller and the last completed name ===== */
+    var BC_KEY = 'aqari_demo1e387::aqari_instr_i_bc', BC_PREV = 'aqari_demo1e387::aqari_instr_i_bc_prev';
+    var bcCur = '', bcN = 0, bcLastWrite = 0, bcDone = '';
+    var STACK = !/[?&]stack=0(&|$)/.test(location.search || '');
+    function st4() {
+        if (!STACK) return '';
+        try {
+            var lines = ((new Error()).stack || '').split('\n'), out = [];
+            for (var i = 2; i < lines.length && out.length < 4; i++) {
+                var l = lines[i].replace(/^\s+at\s+/, '');
+                var u = l.indexOf('http');
+                if (u > 0) l = l.slice(0, u);
+                l = l.replace(/\/[^\/]*$/, '');
+                if (l) out.push(l.slice(0, 46));
+            }
+            return out.join(' | ');
+        } catch (e) { return ''; }
     }
-    function flush(rec) { push(KEY, CAP, rec); }
-    function flushLong(rec) { push(KEY_LONG, CAP_LONG, rec); }
-    function flushGuard(rec) { push(KEY_GUARD, CAP_GUARD, rec); }
-    function flushHtml(rec) { push(KEY_HTML, CAP_HTML, rec); }
+    var bc = G(function (name, st) {
+        try {
+            bcN = (name === bcCur) ? (bcN + 1) : 1;
+            bcCur = name;
+            var t = now();
+            if (bcN !== 1 && (t - bcLastWrite) < 1) return;   /* count is exact, writes are throttled to 1 ms */
+            bcLastWrite = t;
+            localStorage.setItem(BC_KEY, name + '|' + bcN + '|' + Math.round(t - T0) + '|' + bcDone + '|' + (st || ''));
+        } catch (e) {}
+    });
+    try {
+        var prevBc = localStorage.getItem(BC_KEY);
+        if (prevBc) { localStorage.setItem(BC_PREV, prevBc); }
+        localStorage.removeItem(BC_KEY);
+    } catch (e) {}
+    window.__aqariBc = bc;
+
+    /* ===== 3. wrapped application functions: entry, exit, duration, caller ===== */
     var stack = [];
     function record(name, fn) {
         return function () {
-            var id = ++SEQ, t0 = now(), frame = { n: name, t0: t0, child: 0 };
-            try { performance.mark('aqari:' + name + ':' + id + ':s'); } catch (e) {}
+            if (IN_REC) return fn.apply(this, arguments);
+            var id = ++SEQ, t0 = now(), frame = { n: name, t0: t0, child: 0 }, st = st4();
             stack.push(frame);
-            flush({ k: 'S', n: name, i: id, at: Math.round(t0 - T0) });
+            bc('>' + name, st);
+            flush({ k: 'S', n: name, i: id, at: Math.round(t0 - T0), st: st });
             try { return fn.apply(this, arguments); }
             finally {
                 var t1 = now(), dur = t1 - t0;
                 stack.pop();
                 if (stack.length) stack[stack.length - 1].child += dur;
-                try {
-                    performance.mark('aqari:' + name + ':' + id + ':e');
-                    performance.measure('aqari:' + name + ':' + id, 'aqari:' + name + ':' + id + ':s', 'aqari:' + name + ':' + id + ':e');
-                } catch (e) {}
-                flush({ k: 'E', n: name, i: id, dur: Math.round(dur), self: Math.round(dur - frame.child), at: Math.round(t1 - T0) });
+                bcDone = name;
+                bc('<' + name, st);
+                flush({ k: 'E', n: name, i: id, dur: Math.round(dur), self: Math.round(dur - frame.child), at: Math.round(t1 - T0), st: st });
             }
         };
     }
@@ -406,8 +466,72 @@ window.__AQARI_INSTR = 'INSTR-20261216e';
         'renderBoardRequests', 'renderTLRequests', 'renderCancellationsReport', 'renderSmartNotifications',
         'renderTopPerformersWidgets', 'renderAgentPeriodUIVIP', 'renderExistingSchedule',
         'renderFirestoreRadarUI', 'renderSavedCampaignsDatalist', 'updateRadarBadgeUI',
-        'refreshTeamLeaderHeaderTarget'];
-    function install() { for (var i = 0; i < NAMES.length; i++) { try { wrap(NAMES[i]); } catch (e) {} } }
+        'refreshTeamLeaderHeaderTarget', 'loadSupportScreen', 'listenToSupportChat'];
+
+    /* ===== 4. the skip switch: ?skip=a,b,c ===== */
+    var SKIP = {};
+    try {
+        var mm = /[?&]skip=([^&]*)/.exec(location.search || '');
+        if (mm) decodeURIComponent(mm[1]).split(',').forEach(function (s) { var t = s.trim().toLowerCase(); if (t) SKIP[t] = true; });
+    } catch (e) {}
+    var SKIPMAP = {
+        renders: ['renderTable', '__renderTableNow', 'updateDashboardPulse', 'renderHotDeals', 'updateReportData'],
+        contracts: ['renderContractsTable', 'renderContractsTab'],
+        userslist: ['renderUnifiedUserList', 'renderTeamsManagementList', 'renderTeamMembersList'],
+        analytics: ['renderAnalyticsTab', 'renderFinanceOverview', 'renderFinanceCommissions'],
+        resale: ['renderResale'],
+        kanban: ['renderKanbanBoard'],
+        board: ['renderBoardRequests', 'renderTLRequests'],
+        support: ['listenToSupportChat', 'renderAdminSupportUsers'],
+        archive: ['renderArchiveTab', 'renderArchiveTabRetry', 'renderCustomersTab'],
+        activity: [],  /* the agent_activity subscription is already short-circuited inside the shim */
+        /* the map is a separate page (map.html, its own Leaflet load); on index.html these are the only
+           entry points, so skipping them keeps the page from navigating away to it */
+        map: ['openMap', 'openAdminMap', 'renderMapMarkers'],
+        assistant: ['openAssistant', 'toggleAssistant', 'renderAssistant'],
+        whatsnew: ['openWhatsNew', 'showWhatsNew', 'renderWhatsNew', 'markWhatsNewSeen']
+    };
+    /* assistant.js, whatsnew.js and user_limit.js are injected by ui.js at load, each behind a flag it
+       checks first. Setting the flag here, before ui.js runs, stops the script being added at all - which
+       is a real skip of the whole module rather than a no-op on one function. */
+    try { if (SKIP.assistant || SKIP.all) window.__aqariAssistantLoaded = true; } catch (e) {}
+    try { if (SKIP.whatsnew || SKIP.all) window.__aqariWhatsNewLoader = true; } catch (e) {}
+    var skipApplied = {}, skipReported = false;
+    function applySkips() {
+        var changed = false;
+        for (var g in SKIPMAP) {
+            if (!(SKIP[g] || SKIP.all)) continue;
+            var list = SKIPMAP[g];
+            for (var i = 0; i < list.length; i++) {
+                var nm = list[i], f = window[nm];
+                if (typeof f !== 'function' || f.__aqSkipped) continue;
+                (function (name) {
+                    var noop = function () {
+                        try { if (!noop.__hit) { noop.__hit = 1; flush({ k: 'SKIPHIT', n: name, at: Math.round(now() - T0) }); } } catch (e) {}
+                        return undefined;
+                    };
+                    noop.__aqSkipped = true;
+                    noop.__aqariInstr = true;
+                    try { window[name] = noop; } catch (e) {}
+                })(nm);
+                skipApplied[g + ':' + nm] = 1;
+                changed = true;
+            }
+        }
+        if (changed && !skipReported) {
+            skipReported = true;
+            var got = [], miss = [];
+            for (var g2 in SKIPMAP) {
+                if (!(SKIP[g2] || SKIP.all)) continue;
+                for (var j = 0; j < SKIPMAP[g2].length; j++) {
+                    (skipApplied[g2 + ':' + SKIPMAP[g2][j]] ? got : miss).push(SKIPMAP[g2][j]);
+                }
+            }
+            try { localStorage.setItem('aqari_demo1e387::aqari_instr_i_skip', JSON.stringify({ groups: Object.keys(SKIP), found: got, missing: miss, at: Math.round(now() - T0) })); } catch (e) {}
+            flush({ k: 'SKIPREC', groups: Object.keys(SKIP).join(','), found: got.join(','), missing: miss.join(','), at: Math.round(now() - T0) });
+        }
+    }
+    function install() { for (var i = 0; i < NAMES.length; i++) { try { wrap(NAMES[i]); } catch (e) {} } applySkips(); }
     var readySent = 0;
     function report() {
         var got = [], miss = [];
@@ -415,63 +539,115 @@ window.__AQARI_INSTR = 'INSTR-20261216e';
         if (!got.length) return;
         if (readySent >= 2) return;
         readySent++;
-        flush({ k: 'READY', at: Math.round(now() - T0), wrapped: got.join(','), missing: miss.join(','), snap: !!window.__aqariSnapWrap });
+        flush({ k: 'READY', at: Math.round(now() - T0), wrapped: got.join(','), missing: miss.join(','), snap: !!window.__aqariSnapWrap, skip: Object.keys(SKIP).join(',') });
     }
-    function retry(n) { install(); report(); if (n > 0) setTimeout(function () { retry(n - 1); }, 500); }
     install();
-    if (document.readyState === 'complete') retry(24); else window.addEventListener('load', function () { retry(24); });
+    if (document.readyState === 'complete') { install(); setTimeout(report, 1500); }
+    else window.addEventListener('load', function () { install(); setTimeout(report, 1500); });
+    var _tick = setInterval(function () { install(); }, 1500);
+    setTimeout(function () { clearInterval(_tick); install(); report(); }, 36000);
     setTimeout(report, 12000);
 
+    /* ===== 5. snapshot callbacks, tagged by file and index, with the caller's stack ===== */
     var snapN = 0;
     window.__aqariSnapWrap = function (raw, file) {
         return function () {
             var args = Array.prototype.slice.call(arguments);
             for (var i = 0; i < args.length; i++) {
                 if (typeof args[i] !== 'function') continue;
-                args[i] = record('snap:' + file + '#' + (++snapN), args[i]);
+                args[i] = (function (label, cb) {
+                    var inner = record('snap:' + label, cb);
+                    return function () {
+                        try { return inner.apply(this, arguments); }
+                        finally {
+                            /* the drain runs on the saved original, so it can never be tagged by us */
+                            try { _qm0(function () { push(KEY, CAP, { k: 'DRAIN', n: label, at: Math.round(now() - T0) }); }); } catch (e) {}
+                        }
+                    };
+                })(file + '#' + (++snapN), args[i]);
                 break;
             }
             return raw.apply(null, args);
         };
     };
 
+    /* ===== 6. browser long tasks, 50 ms and up ===== */
     try {
         if (window.PerformanceObserver && PerformanceObserver.supportedEntryTypes && PerformanceObserver.supportedEntryTypes.indexOf('longtask') !== -1) {
             new PerformanceObserver(function (list) {
                 list.getEntries().forEach(function (e) {
-                    if (e.duration < 1000) return;
-                    flushLong({ k: 'LONG', start: Math.round(e.startTime), end: Math.round(e.startTime + e.duration),
+                    if (e.duration < 50) return;
+                    flushLong({ k: 'LONG50', start: Math.round(e.startTime), end: Math.round(e.startTime + e.duration),
                             dur: Math.round(e.duration), at: Math.round(now() - T0) });
                 });
             }).observe({ entryTypes: ['longtask'] });
         }
     } catch (e) {}
 
-    /* ===== FIX UNDER MEASUREMENT (demo only) =====
-       الكتابة في حاوية مخفية (offsetParent === null) بتتأجل لحد ما تبان، والكتابة بنفس المحتوى بالحرف
-       بتتخطى. الاثنان بيتمّوا من نفس نقطة المرور، فكل الراسمين بيستفيدوا من غير ما نلمس الأربعين دالة. */
-    var pending = new Map(), lastHtml = new WeakMap();
-    function hiddenEl(el) { try { return !el.offsetParent && el.tagName !== 'BODY' && el.tagName !== 'HTML'; } catch (e) { return false; } }
-    var flushTimer = null;
-    function flushPending(why) {
-        if (!pending.size) return;
-        pending.forEach(function (html, el) {
-            try {
-                if (!el || !el.isConnected) { pending.delete(el); return; }
-                if (hiddenEl(el)) return;
-                pending.delete(el);
-                origSet.call(el, html);
-                lastHtml.set(el, html);
-                flushHtml({ k: 'FLUSH', why: why || '', id: el.id || el.tagName || '', len: html.length, at: Math.round(now() - T0) });
-            } catch (e) {}
-        });
-        if (!pending.size && flushTimer) { clearInterval(flushTimer); flushTimer = null; }
+    /* ===== 7. timers, frames, idle callbacks and microtasks: each entry tagged with its caller ===== */
+    function tagWrap(kind, cb, tag) {
+        return function () {
+            if (IN_REC) return cb.apply(this, arguments);
+            var st = st4(), t0 = now();
+            bc(tag, st);
+            try { return cb.apply(this, arguments); }
+            finally {
+                var d = now() - t0;
+                bcDone = tag;
+                if (d >= 2) push(KEY_TIMER, 150, { k: 'T', tag: tag, dur: Math.round(d), at: Math.round(now() - T0), st: st });
+            }
+        };
     }
-    function armFlush() {
-        if (flushTimer) return;
-        flushTimer = setInterval(function () { flushPending('tick'); }, 400);
-    }
-    document.addEventListener('click', function () { setTimeout(function () { flushPending('click'); }, 0); }, true);
+    try {
+        var _st = window.setTimeout, _raf = window.requestAnimationFrame, _ric = window.requestIdleCallback;
+        if (_st && !_st.__aqariInstr) {
+            var stw = function (fn, ms) {
+                var args = Array.prototype.slice.call(arguments);
+                if (typeof fn === 'function') args[0] = tagWrap('timer', fn, 'timeout:' + (ms || 0));
+                return _st.apply(window, args);
+            };
+            stw.__aqariInstr = true; window.setTimeout = stw;
+        }
+        if (_raf && !_raf.__aqariInstr) {
+            var rafw = function (fn) { return _raf.call(window, typeof fn === 'function' ? tagWrap('raf', fn, 'raf') : fn); };
+            rafw.__aqariInstr = true; window.requestAnimationFrame = rafw;
+        }
+        if (_ric && !_ric.__aqariInstr) {
+            var ricw = function (fn) {
+                return _ric.call(window, typeof fn === 'function' ? tagWrap('idle', fn, 'idle') : fn);
+            };
+            ricw.__aqariInstr = true; window.requestIdleCallback = ricw;
+        }
+    } catch (e) {}
+
+    /* ===== 8. promise continuations, off by default =====
+       await does not go through Promise.prototype.then, so this covers explicit .then chains only. Turn it on
+       with ?then=1 when the trail ends on a timer or a frame and the work must be a continuation. */
+    try {
+        if (/[?&]then=1(&|$)/.test(location.search || '') && window.Promise && Promise.prototype && !Promise.prototype.then.__aqariInstr) {
+            var _then = Promise.prototype.then;
+            var thenw = function (onF, onR) {
+                var st = st4();
+                var a = (typeof onF === 'function') ? tagWrap('then', onF, 'then:' + (st.split(' | ')[0] || '?')) : onF;
+                var b = (typeof onR === 'function') ? tagWrap('then', onR, 'catch:' + (st.split(' | ')[0] || '?')) : onR;
+                return _then.call(this, a, b);
+            };
+            thenw.__aqariInstr = true;
+            Promise.prototype.then = thenw;
+        }
+    } catch (e) {}
+
+    /* ===== 9. heartbeat: its gap is the freeze window on the browser clock ===== */
+    try {
+        var lastBeat = now();
+        setInterval(function () {
+            var t = now(), d = Math.round(t - lastBeat);
+            lastBeat = t;
+            push(KEY_BEAT, 60, { k: 'BEAT', at: Math.round(t - T0), d: d, vis: document.visibilityState || '' });
+        }, 250);
+    } catch (e) {}
+
+    /* ===== 10. every innerHTML write of 20 KB or more: id, length, and whether it was skipped ===== */
     try {
         var proto = window.Element && Element.prototype;
         var desc = proto && Object.getOwnPropertyDescriptor(proto, 'innerHTML');
@@ -481,20 +657,8 @@ window.__AQARI_INSTR = 'INSTR-20261216e';
                 configurable: true, enumerable: desc.enumerable, get: desc.get,
                 set: function (v) {
                     try {
-                        if (typeof v === 'string') {
-                            var id = this.id || this.tagName || '';
-                            if (v.length >= 20000) {
-                                var prev = lastHtml.get(this);
-                                if (prev === v) { flushHtml({ k: 'SKIP', id: id, len: v.length, at: Math.round(now() - T0) }); return; }
-                                lastHtml.set(this, v);
-                                if (hiddenEl(this)) {
-                                    pending.set(this, v);
-                                    armFlush();
-                                    flushHtml({ k: 'DEFER', id: id, len: v.length, at: Math.round(now() - T0) });
-                                    return;
-                                }
-                                flushHtml({ k: 'HTML', id: id, len: v.length, at: Math.round(now() - T0) });
-                            }
+                        if (typeof v === 'string' && v.length >= 20000) {
+                            flushHtml({ k: 'HTML', id: this.id || this.tagName || '', len: v.length, at: Math.round(now() - T0) });
                         }
                     } catch (e) {}
                     return origSet.call(this, v);
@@ -502,33 +666,13 @@ window.__AQARI_INSTR = 'INSTR-20261216e';
             });
         }
     } catch (e) {}
-
-    window.__aqariFlushPending = function () { flushPending('manual'); return pending.size; };
-    window.__aqariInstrFlush = flushGuard;   /* the guard block calls this for its GUARD record */
-    window.__aqariInstrDump = function () {
-        return { calls: readKey(KEY), long: readKey(KEY_LONG), guard: readKey(KEY_GUARD), html: readKey(KEY_HTML) };
-    };
-    window.__aqariInstrClear = function () {
-        try { localStorage.removeItem(KEY); localStorage.removeItem(KEY_LONG); localStorage.removeItem(KEY_GUARD); localStorage.removeItem(KEY_HTML); } catch (e) {}
-        return true;
-    };
-    var nav = 'navigate';
-    try { nav = (performance.getEntriesByType('navigation')[0] || {}).type || 'navigate'; } catch (e) {}
-    flush({ k: 'BOOT', at: 0, nav: nav, w: window.innerWidth + 'x' + window.innerHeight,
-            tz: (new Date()).getTimezoneOffset(), hc: (navigator.hardwareConcurrency || 0),
-            note: 'INSTRUMENTED BUILD ' + window.__AQARI_INSTR + ' - demo only, NOT a production build. '
-                + 'aqari_instr_v1: S/E per call of ' + NAMES.length + ' render and permission functions with dur and self, '
-                + 'plus SNAP per snapshot callback. aqari_instr_long_v1: LONG for every task over 1000 ms with start and end. '
-                + 'aqari_instr_guard_v1: GUARD per version check. aqari_instr_html_v1: HTML for every innerHTML assignment '
-                + 'of 20000 characters or more with element id and length. Written the moment each happens.' });
-    try { console.warn('[INSTR] ' + window.__AQARI_INSTR + ' - demo only, not a production build'); } catch (e) {}
 })();
 </script>
 <script>
 /* حارس التحديث التلقائي: كل نشر جديد له رقم نسخة في version.json. لو الصفحة المفتوحة أقدم، بتتحدث لوحدها مرة واحدة عند الفتح (بدون مسح كاش)، ولو الصفحة مفتوحة من فترة بتظهر شريط تحديث. */
-window.__AQARI_BUILD = 'e1af8e0';
+window.__AQARI_BUILD = 'c438cfb';
 (function () {
-    var B = window.__AQARI_BUILD, K = 'aqari_build_reload', last = Date.now();
+    var B = window.__AQARI_BUILD, K = 'aqari_demo1e387::aqari_build_reload', last = Date.now();
     /* تحديث تلقائي بس والصفحة زي ما هي: أول لمسة أو أول حرف من المستخدم بتلغي الريلود التلقائي
        وتحوّله لشريط قابل للضغط، عشان ما نضيّعش شغل نصّه (تشييك في الجدول، معاينة استيراد، ترتيب، قراءة ثم كتابة). */
     var touched = false;
@@ -571,9 +715,9 @@ window.__AQARI_BUILD = 'e1af8e0';
             /* إعادة تحميل تلقائية مرة واحدة بس، ومن لينك نضيف (من غير _b). لو اللينك جاي من تحديث قبل كده
                منعملش ريلود تاني حتى لو المتصفح رافض يخزن sessionStorage — كده مستحيل يحصل ريلود متكرر. */
             /* جهاز أول مرة يشوف النظام: بنسجّل البناء وبنقف مكاننا، مفيش ريلود أول زيارة. */
-            var seen = null; try { seen = localStorage.getItem('aqari_build_seen'); } catch (e) {}
-            if (!seen) { try { localStorage.setItem('aqari_build_seen', j.build); } catch (e) {} return; }
-            if (seen !== j.build) { try { localStorage.setItem('aqari_build_seen', j.build); } catch (e) {} }
+            var seen = null; try { seen = localStorage.getItem('aqari_demo1e387::aqari_build_seen'); } catch (e) {}
+            if (!seen) { try { localStorage.setItem('aqari_demo1e387::aqari_build_seen', j.build); } catch (e) {} return; }
+            if (seen !== j.build) { try { localStorage.setItem('aqari_demo1e387::aqari_build_seen', j.build); } catch (e) {} }
             /* الريلود التلقائي مرة واحدة لكل بناء، وبس لو الصفحة ما اتلمستش ولسه مفيش حد بيكتب */
             if (auto && !fromUrl && tried !== j.build && !userBusy()) { try { sessionStorage.setItem(K, j.build); } catch (e) {} if (window.__aqariStep) window.__aqariStep('version-reload', j.build); go(j.build); return; }
             /* جربنا ريلود للنسخة دي وبعدنا لسه على القديمة: السيرفر لسه بيوزع، منعملش ريلود تاني ولا نزعج المستخدم */
@@ -593,7 +737,7 @@ window.__AQARI_BUILD = 'e1af8e0';
    (لكل تاب على حدة، مش على السيرفر ومش في فايربيز)، وبنرجّعهم بعد ما الصفحة تحمّل.
    مفيش أي قراءة زيادة: الاسترجاع بيستخدم نفس دالة switchAdminTab الموجودة. */
 (function () {
-    var K = 'aqari_screen_v1';
+    var K = 'aqari_demo1e387::aqari_screen_v1';
     var saved = null;
     try { saved = JSON.parse(sessionStorage.getItem(K) || 'null'); } catch (e) { saved = null; }
     if (saved && (!saved.t || Date.now() - saved.t > 1800000)) saved = null;
@@ -651,7 +795,7 @@ window.__AQARI_BUILD = 'e1af8e0';
     if (window.__AQARI_FIREWALL_V3_ACTIVE) return;
     window.__AQARI_FIREWALL_V3_ACTIVE = true;
 
-    const RADAR_STORAGE_KEY = 'aqari_radar_persistent_v3';
+    const RADAR_STORAGE_KEY = 'aqari_demo1e387::aqari_radar_persistent_v3';
     const todayStr = new Date().toISOString().split('T')[0];
 
     function loadRadarState() {
@@ -704,7 +848,7 @@ window.__AQARI_BUILD = 'e1af8e0';
             const keys = [];
             for (let i = 0; i < localStorage.length; i++) {
                 const k = localStorage.key(i);
-                if (k && (k.startsWith('aqari_fcache_v3_') || k.startsWith('aqari_sold_booked_cache_'))) {
+                if (k && (k.startsWith('aqari_demo1e387::aqari_fcache_v3_') || k.startsWith('aqari_demo1e387::aqari_sold_booked_cache_'))) {
                     keys.push(k);
                 }
             }
@@ -719,9 +863,9 @@ window.__AQARI_BUILD = 'e1af8e0';
 import * as realFirestore from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js?real=1";
 export * from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js?real=1";
 
-const CACHE_PREFIX = "aqari_fcache_v3_";
-const STAMP_STORAGE_KEY = "aqari_col_stamps_v3";
-const LAST_DELTA_KEY = "aqari_last_delta_id_v3";
+const CACHE_PREFIX = "aqari_demo1e387::aqari_fcache_v3_";
+const STAMP_STORAGE_KEY = "aqari_demo1e387::aqari_col_stamps_v3";
+const LAST_DELTA_KEY = "aqari_demo1e387::aqari_last_delta_id_v3";
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
 const inflightFetches = new Map();
@@ -878,9 +1022,9 @@ function readCacheEntry(key, colName) {
    بنستخدمه فوراً عشان الصفحة ترسم من اللي على الجهاز، والقراءة من الشبكة بتحصل بعدها
    وبتحدّث الكاش. الختم (stamp) لو أحدث من الكاش معناه إن فيه تعديل حصل، فبنروح للشبكة زي الأول.
    مفتوح على مجموعة properties بس (هي اللي بتتقرا كاملة عند الإقلاع).
-   للقفل من غير نشر: localStorage.setItem('aqari_swr','0') ثم إعادة تحميل الصفحة. */
+   للقفل من غير نشر: localStorage.setItem('aqari_demo1e387::aqari_swr','0') ثم إعادة تحميل الصفحة. */
 function swrEnabled() {
-    try { if (localStorage.getItem('aqari_swr') === '0') return false; } catch (e) {}
+    try { if (localStorage.getItem('aqari_demo1e387::aqari_swr') === '0') return false; } catch (e) {}
     return window.__AQARI_SWR !== false;
 }
 const SWR_COLS = { properties: true };
@@ -903,7 +1047,7 @@ function readStaleCacheEntry(key, colName) {
 /* فهرس مفاتيح الكاش: كل مفتاح ووقته وحجمه من الفهرس بس، ومفيش أي قراءة لقيمة مفتاح
    في المسار الساخن. الفهرس بيتحفظ من غير تمشيط، ولو مساحته ما ساعدتش بنشيل الأقدم
    من الفهرس نفسه. سقف إجمالي للكاش عشان ما نرجعش للكوتا تاني. */
-const CACHE_INDEX_KEY = "aqari_fcache_index_v3";
+const CACHE_INDEX_KEY = "aqari_demo1e387::aqari_fcache_index_v3";
 const CACHE_CAP_BYTES = 2500000; // سقف الكاش كله (حروف)؛ الأقدم بيتشال أول ما نعديه
 let __cacheIdx = null;
 let __cacheIdxTotal = 0;
@@ -1180,8 +1324,8 @@ async function fetchAndCacheKey(key, target, meta) {
 /* W1: قايمة المباع/المحجوز المحلية (aqari_sold_booked_cache_v5) كانت بتفضل زي ما هي 6 ساعات ومحدش بيوصلها أي تحديث.
    دلوقتي نفس نبضة التحديثات (settings/globalUpdate) بتصلّح الوحدة المعنية بس جوه القايمة دي: صفر قراءات في الباتش،
    وقراءة واحدة بس لما التحديث يبقى كبير أو لما وحدة جديدة تتباع. بدون أي كتابة على الداتا. */
-const SOLD_LS_KEY = "aqari_sold_booked_cache_v5";
-const SOLD_TS_KEY = "aqari_sold_booked_cache_ts_v5";
+const SOLD_LS_KEY = "aqari_demo1e387::aqari_sold_booked_cache_v5";
+const SOLD_TS_KEY = "aqari_demo1e387::aqari_sold_booked_cache_ts_v5";
 function soldLike(st) { return st === "تم البيع" || st === "تم الحجز"; }
 let soldRenderTimer = null;
 function soldCacheSet(id, docObj) {
@@ -1338,7 +1482,7 @@ async function broadcastDelta(colName, docId, op, patchData = null) {
                 data: patchData ? sanitizeForCache(patchData) : null
             }
         };
-        if (patchData && JSON.stringify(patchData).length > 2048) { deltaPayload.lastDelta.data = null; deltaPayload.lastDelta.op = "reload_doc"; } deltaPayload.lastDeltas = realFirestore.arrayUnion(deltaPayload.lastDelta); const rawAgent = window.currentAgentName || localStorage.getItem("aqari_agent_name") || "جهاز_موظف";
+        if (patchData && JSON.stringify(patchData).length > 2048) { deltaPayload.lastDelta.data = null; deltaPayload.lastDelta.op = "reload_doc"; } deltaPayload.lastDeltas = realFirestore.arrayUnion(deltaPayload.lastDelta); const rawAgent = window.currentAgentName || localStorage.getItem("aqari_demo1e387::aqari_agent_name") || "جهاز_موظف";
         const agentKey = String(rawAgent).trim().replace(/[^a-zA-Z0-9\u0600-\u06FF_-]/g, "_") || "جهاز_موظف";
         if (window._firestoreRadar && agentKey) {
             deltaPayload["deviceReads." + agentKey] = {
@@ -1905,7 +2049,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=e1af8e0">
+<link rel="stylesheet" href="style.css?v=c438cfb">
 <style>
    /* تحسين جودة الخطوط والقراءة + خلفية لايت مود دافئة ومريحة للعين */
     body { 
@@ -2226,27 +2370,27 @@ document.addEventListener('DOMContentLoaded', async () => {
         display: inline-block !important;
     }
 </style>
-    <script src="excel_style.js?v=e1af8e0"></script>
-    <script src="state.js?v=e1af8e0"></script>
+    <script src="excel_style.js?v=c438cfb"></script>
+    <script src="state.js?v=c438cfb"></script>
     <script>
     /* بوابة العميل: ui.js مايتحمّلش على مسار الكشف. هو اللي بيشغّل مؤقّت كل 3 ثواني
        (بيقرا getComputedStyle للّودر = layout) وبيحمّل assistant.js و whatsnew.js و user_limit.js.
        الكشف مابيستخدمش أي دالة منّه. بره مسار الكشف بيتحمّل زي ما كان، بنفس ترتيب المستند. */
     if (!window.__AQARI_PORTAL) {
-        document.write('<script src="ui.js?v=e1af8e0"><\/script>');
+        document.write('<script src="ui.js?v=c438cfb"><\/script>');
     }
     </script>
     
-    <script type="module" src="inventory.js?v=e1af8e0"></script>
+    <script type="module" src="inventory.js?v=c438cfb"></script>
     
-    <script type="module" src="reports.js?v=e1af8e0"></script>
+    <script type="module" src="reports.js?v=c438cfb"></script>
     
     
-    <script type="module" src="plans_guard.js?v=e1af8e0"></script>
-    <script type="module" src="building_import.js?v=e1af8e0"></script>
+    <script type="module" src="plans_guard.js?v=c438cfb"></script>
+    <script type="module" src="building_import.js?v=c438cfb"></script>
     <script>
 /* تحميل موديولات التطبيق بإصدار البيلد نفسه: قبل كده كانت مثبتة على أرقام ثابتة
-   (auth.js?v=e1af8e0 ...) فالتحديث مكنش بيوصل للمتصفحات اللي عندها نسخة قديمة في الكاش. */
+   (auth.js?v=c438cfb ...) فالتحديث مكنش بيوصل للمتصفحات اللي عندها نسخة قديمة في الكاش. */
 (function () {
     /* بوابة العميل: مفيش تحميل لموديولات التطبيق. الكشف بيقرأ مستنده لوحده. */
     if (window.__AQARI_PORTAL) return;
@@ -2259,11 +2403,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 })();
 </script>
-    <script type="module" src="brokers.js?v=e1af8e0"></script>
+    <script type="module" src="brokers.js?v=c438cfb"></script>
 
-<link rel="stylesheet" href="tailwind.css?v=e1af8e0">
-<link rel="stylesheet" href="theme_cool.css?v=e1af8e0">
-<link rel="stylesheet" href="mobile_fix.css?v=e1af8e0">
+<link rel="stylesheet" href="tailwind.css?v=c438cfb">
+<link rel="stylesheet" href="theme_cool.css?v=c438cfb">
+<link rel="stylesheet" href="mobile_fix.css?v=c438cfb">
 </head>
 <!-- تغيير الخلفية للون رصاصي مريح للعين -->
 <body class="bg-[#f8fafc] text-right font-sans text-slate-800">
@@ -2364,7 +2508,7 @@ html.aqs-on #initialLoader{visibility:hidden!important}
    stays as the fallback if that hook is ever missing. */
 (function () {
   try {
-    var K = 'aqari_splash_day';
+    var K = 'aqari_demo1e387::aqari_splash_day';
     var d = new Date();
     var day = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
     var seen = null;
@@ -2535,12 +2679,12 @@ html.aqs-on #initialLoader{visibility:hidden!important}
 <script>
 /* حارس الإقلاع التلقائي: لو آخر فتح للموقع فضل عالق أكتر من 60 ثانية ومن غير ما يعرض ولا صف، المرة الجاية بنمسح كاش فايرستور المحلي وكاش aqari_ قبل التحميل (بدون ما يطلب تسجيل دخول). المسح بيحصل مرة كل 24 ساعة كحد أقصى. لا يلمس أي بيانات على السيرفر. */
 (function () {
-    var K = 'aqari_boot_guard_v1', now = Date.now(), st = null;
+    var K = 'aqari_demo1e387::aqari_boot_guard_v1', now = Date.now(), st = null;
     try { st = JSON.parse(localStorage.getItem(K) || 'null'); } catch (e) { st = null; }
     var fails = 0, level = 0;
     if (st && st.slow && now - (st.t || 0) < 24 * 3600 * 1000) { fails = (st.fails || 0) + 1; level = fails >= 2 ? 2 : 1; }
     function save(o) { try { localStorage.setItem(K, JSON.stringify(o)); } catch (e) {} }
-    function clearAqariKeys() { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('aqari_fcache_v3_') === 0 || k.indexOf('aqari_sold_booked_cache_') === 0) localStorage.removeItem(k); }); sessionStorage.removeItem('realstate_properties_cache_v1'); } catch (e) {} }
+    function clearAqariKeys() { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('aqari_demo1e387::aqari_fcache_v3_') === 0 || k.indexOf('aqari_demo1e387::aqari_sold_booked_cache_') === 0) localStorage.removeItem(k); }); sessionStorage.removeItem('aqari_demo1e387::realstate_properties_cache_v1'); } catch (e) {} }
     function delDb(n) {
         try {
             var q = indexedDB.deleteDatabase(n);
@@ -2557,10 +2701,10 @@ html.aqs-on #initialLoader{visibility:hidden!important}
            ومش بنمسح قواعد IndexedDB هنا: الحذف وقت الإقلاع بيتعلّق لو فيه تاب تاني، وبعدها فتح القاعدة
            بيفضل مستني للأبد. الحذف بقى في مسار "إصلاح بيانات المتصفح" اللي بيستنى النتيجة. */
         var lastWipe = 0;
-        try { lastWipe = Number(localStorage.getItem('aqari_boot_wipe_v1') || 0) || 0; } catch (e) {}
+        try { lastWipe = Number(localStorage.getItem('aqari_demo1e387::aqari_boot_wipe_v1') || 0) || 0; } catch (e) {}
         if (!lastWipe || now - lastWipe > 24 * 3600 * 1000) {
             clearAqariKeys();
-            try { localStorage.setItem('aqari_boot_wipe_v1', String(now)); } catch (e) {}
+            try { localStorage.setItem('aqari_demo1e387::aqari_boot_wipe_v1', String(now)); } catch (e) {}
             if (window.__aqariLog) window.__aqariLog('BOOT_RECOVERY', { msg: 'تعليق متكرر — تم مسح كاش الوحدات المحلي فقط', step: 'boot' });
         }
     }
@@ -2671,7 +2815,7 @@ html.aqs-on #initialLoader{visibility:hidden!important}
         var __otherTabs = false;
         try {
             if (typeof BroadcastChannel === 'function') {
-                var __bc = new BroadcastChannel('aqari_repair_probe');
+                var __bc = new BroadcastChannel('aqari_demo1e387::aqari_repair_probe');
                 __bc.onmessage = function (ev) { if (ev && ev.data && ev.data.t === 'here') __otherTabs = true; };
                 __bc.postMessage({ t: 'ping' });
                 await new Promise(function (r) { setTimeout(r, 350); });
@@ -2716,7 +2860,7 @@ html.aqs-on #initialLoader{visibility:hidden!important}
         }
         try {
             Object.keys(localStorage).forEach(function (k) {
-                if (k.indexOf('aqari_fcache') === 0 || k.indexOf('aqari_sold_booked_cache') === 0 || k.indexOf('firebase:') === 0) localStorage.removeItem(k);
+                if (k.indexOf('aqari_demo1e387::aqari_fcache') === 0 || k.indexOf('aqari_demo1e387::aqari_sold_booked_cache') === 0 || k.indexOf('firebase:') === 0) localStorage.removeItem(k);
             });
         } catch (e) {}
         if (blocked) {
@@ -5772,7 +5916,7 @@ html:not(.dark):not(.ow) #adminReportModal #reportTableWrap thead th:first-child
         try { on = new URLSearchParams(location.search).has('probe'); } catch (e) { on = false; }
         if (!on) return;
         var BAR = null, LT = [], renders = [], lastSave = 0;
-        var KEY = 'aqari_longtasks_v1';
+        var KEY = 'aqari_demo1e387::aqari_longtasks_v1';
         try { LT = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch (e) { LT = []; }
         function save(force) {
             var now = Date.now();
@@ -5952,8 +6096,8 @@ html:not(.dark):not(.ow) #adminReportModal #reportTableWrap thead th:first-child
     };
 })();
 </script>
-<script src="broker_projection.js?v=e1af8e0"></script>
-    <script src="hr_hook.js?v=e1af8e0"></script>
+<script src="broker_projection.js?v=c438cfb"></script>
+    <script src="hr_hook.js?v=c438cfb"></script>
 </body>
 </html>
 

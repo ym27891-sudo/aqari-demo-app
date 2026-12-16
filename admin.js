@@ -389,11 +389,11 @@ window.handleStatusChangeTrigger = (id, value, code) => {
                 if (window.soldAndBookedCache instanceof Map) {
                     window.soldAndBookedCache.delete(id);
                     try {
-                        localStorage.setItem('aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
-                        localStorage.setItem('aqari_sold_booked_cache_ts_v5', String(Date.now()));
+                        localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
+                        localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_ts_v5', String(Date.now()));
                     } catch (_) {}
                 }
-                try { sessionStorage.removeItem('realstate_properties_cache_v1'); } catch (_) {}
+                try { sessionStorage.removeItem('aqari_demo1e387::realstate_properties_cache_v1'); } catch (_) {}
                 if (typeof window.renderTable === 'function') window.renderTable();
                 if (typeof window.updateDashboardPulse === 'function') window.updateDashboardPulse();
                 if(window.addLog) window.addLog(`تحديث ${code} لـ ${value}`);

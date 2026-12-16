@@ -279,10 +279,10 @@ const onSnapshot = (window.__aqariSnapWrap ? window.__aqariSnapWrap(__rawOnSnaps
                 if (addedCount > 0) {
                     await Promise.all(chunks);
                     try {
-                        localStorage.removeItem('aqari_sold_booked_cache_v4');
-                        localStorage.removeItem('aqari_sold_booked_cache_ts_v4');
-                        localStorage.removeItem('aqari_sold_booked_cache_v5');
-                        localStorage.removeItem('aqari_sold_booked_cache_ts_v5');
+                        localStorage.removeItem('aqari_demo1e387::aqari_sold_booked_cache_v4');
+                        localStorage.removeItem('aqari_demo1e387::aqari_sold_booked_cache_ts_v4');
+                        localStorage.removeItem('aqari_demo1e387::aqari_sold_booked_cache_v5');
+                        localStorage.removeItem('aqari_demo1e387::aqari_sold_booked_cache_ts_v5');
                     } catch (_) {}
                     alert(`✅ تم استيراد (${addedCount}) وحدة بنجاح!`);
                     location.reload();
@@ -2163,9 +2163,9 @@ const onSnapshot = (window.__aqariSnapWrap ? window.__aqariSnapWrap(__rawOnSnaps
                 } else {
                     window.soldAndBookedCache.delete(propId);
                 }
-                localStorage.setItem('aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
-                localStorage.setItem('aqari_sold_booked_cache_ts_v5', String(Date.now()));
-                sessionStorage.removeItem('realstate_properties_cache_v1');
+                localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
+                localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_ts_v5', String(Date.now()));
+                sessionStorage.removeItem('aqari_demo1e387::realstate_properties_cache_v1');
             } catch (_) {}
             if (typeof window.updateDashboardPulse === 'function') window.updateDashboardPulse();
 
@@ -3473,7 +3473,7 @@ window.triggerGlobalUpdate = async () => {
 // =========================================================================
 // 🕵️ محرك الرقابة الشاملة وحماية واسترجاع أنظمة السداد (Master Audit & Plans Shield)
 // =========================================================================
-const PLANS_LOCAL_BACKUP_KEY = 'aqari_payment_plans_backup_v2';
+const PLANS_LOCAL_BACKUP_KEY = 'aqari_demo1e387::aqari_payment_plans_backup_v2';
 window._auditLogsCache = [];
 window._lastAuditMsgTime = 0;
 window._lastAuditMsgText = '';
@@ -4179,7 +4179,7 @@ window.addEventListener('load', () => {
     window.__counterGet = () => {
         let m = 'av', t = 'both';
         try {
-            const s = JSON.parse(localStorage.getItem('aqari_counter_view_v1') || '{}');
+            const s = JSON.parse(localStorage.getItem('aqari_demo1e387::aqari_counter_view_v1') || '{}');
             if (['av', 'avhold', 'all'].includes(s.m)) m = s.m;
             if (['both', 'res', 'comm'].includes(s.t)) t = s.t;
         } catch (_) {}
@@ -4188,7 +4188,7 @@ window.addEventListener('load', () => {
     window.__counterSet = (m, t) => {
         const cur = window.__counterGet();
         const next = { m: m || cur.m, t: t || cur.t };
-        try { localStorage.setItem('aqari_counter_view_v1', JSON.stringify(next)); } catch (_) {}
+        try { localStorage.setItem('aqari_demo1e387::aqari_counter_view_v1', JSON.stringify(next)); } catch (_) {}
         if (typeof window.updateDashboardPulse === 'function') window.updateDashboardPulse();
     };
     window.__counterCompute = (m, t) => {
@@ -4536,8 +4536,8 @@ window.addEventListener('load', () => {
         window.soldAndBookedCache = new Map();
     }
 
-    const SOLD_CACHE_KEY = 'aqari_sold_booked_cache_v5';
-    const SOLD_CACHE_TIME_KEY = 'aqari_sold_booked_cache_ts_v5';
+    const SOLD_CACHE_KEY = 'aqari_demo1e387::aqari_sold_booked_cache_v5';
+    const SOLD_CACHE_TIME_KEY = 'aqari_demo1e387::aqari_sold_booked_cache_ts_v5';
     const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 ساعات كاملة بدون إعادة قراءة من الفايربيز!
 
     const loadSoldCacheFromLocal = () => {
@@ -6114,8 +6114,8 @@ window.addEventListener('load', () => {
                     if (window.soldAndBookedCache instanceof Map) {
                         window.soldAndBookedCache.delete(targetId);
                         try {
-                            localStorage.setItem('aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
-                            localStorage.setItem('aqari_sold_booked_cache_ts_v5', String(Date.now()));
+                            localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
+                            localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_ts_v5', String(Date.now()));
                         } catch (_) {}
                     }
 
@@ -6862,7 +6862,7 @@ window.importSalesExcelSmart = async (e) => {
             try {
                 for (let i = localStorage.length - 1; i >= 0; i--) {
                     const k = localStorage.key(i);
-                    if (k && (k.startsWith('aqari_fcache_v3_') || k.startsWith('aqari_sold_booked_cache_'))) {
+                    if (k && (k.startsWith('aqari_demo1e387::aqari_fcache_v3_') || k.startsWith('aqari_demo1e387::aqari_sold_booked_cache_'))) {
                         localStorage.removeItem(k);
                     }
                 }
@@ -7062,7 +7062,7 @@ window.undoImportRun = async (importId) => {
         try {
             for (let i = localStorage.length - 1; i >= 0; i--) {
                 const k = localStorage.key(i);
-                if (k && (k.startsWith('aqari_fcache_v3_') || k.startsWith('aqari_sold_booked_cache_'))) localStorage.removeItem(k);
+                if (k && (k.startsWith('aqari_demo1e387::aqari_fcache_v3_') || k.startsWith('aqari_demo1e387::aqari_sold_booked_cache_'))) localStorage.removeItem(k);
             }
         } catch (err2) {}
 
@@ -7400,7 +7400,7 @@ window.executeBulkPriceUpdate = async () => {
             doneCount += chunkDone;
             skippedCount += chunkSkipped;
         }
-        try { sessionStorage.removeItem('realstate_properties_cache_v1'); } catch (_) {}
+        try { sessionStorage.removeItem('aqari_demo1e387::realstate_properties_cache_v1'); } catch (_) {}
         if (typeof window.renderTable === 'function') window.renderTable();
         if (typeof window.updateDashboardPulse === 'function') window.updateDashboardPulse();
         if (window.addLog) window.addLog(`تحديث أسعار مجمع لعمارة (${area}): ${actionWord} ${Math.abs(delta)} ج/متر على ${doneCount} وحدة`);
@@ -8370,7 +8370,7 @@ window.importReviewedSales14 = async (e) => {
             try {
                 for (let i = localStorage.length - 1; i >= 0; i--) {
                     const k = localStorage.key(i);
-                    if (k && (k.startsWith('aqari_fcache_v3_') || k.startsWith('aqari_sold_booked_cache_'))) {
+                    if (k && (k.startsWith('aqari_demo1e387::aqari_fcache_v3_') || k.startsWith('aqari_demo1e387::aqari_sold_booked_cache_'))) {
                         localStorage.removeItem(k);
                     }
                 }
@@ -8406,8 +8406,8 @@ window.__reportRevalInflight = window.__reportRevalInflight || new Map();
 
 window.revalidateReportMonths = async (months, options = {}) => {
     const THROTTLE = options.throttleMs !== undefined ? options.throttleMs : window.REPORT_REVAL_THROTTLE_MS;
-    const LS_KEY = 'aqari_report_reval_v1';
-    const SOLD_KEY = 'aqari_sold_booked_cache_v5';
+    const LS_KEY = 'aqari_demo1e387::aqari_report_reval_v1';
+    const SOLD_KEY = 'aqari_demo1e387::aqari_sold_booked_cache_v5';
     const isDeal = (p) => p && (p.status === 'تم البيع' || p.status === 'تم الحجز');
     const effMonth = (p) => String(p.statusDate || p.date || p.saleDate || '').slice(0, 7);
 
@@ -8453,7 +8453,7 @@ window.revalidateReportMonths = async (months, options = {}) => {
                 // تحديث نسخ الكاش الوسيط (aqari_fcache_v3_*) بنفس النسخة الجديدة، بصفر قراءات إضافية.
                 // من غير كده أي إعادة جلب لاحقة (انتهاء 6 ساعات أو إشعار بيع/حجز) كانت بترجّع النسخة القديمة من الكاش الوسيط وتمسح التصحيح.
                 try {
-                    const PREFIX = 'aqari_fcache_v3_';
+                    const PREFIX = 'aqari_demo1e387::aqari_fcache_v3_';
                     const san = (o) => {
                         if (o === undefined) return null;
                         if (!o || typeof o !== 'object') return o;

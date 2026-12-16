@@ -9,7 +9,7 @@
 import { db, auth } from './firebase-config.js';
 import { collection, addDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-const LOG_KEY = 'aqari_boot_log_v1';
+const LOG_KEY = 'aqari_demo1e387::aqari_boot_log_v1';
 const MAX_SEND = 6;
 
 if (!window.__techErrorsOn) {
@@ -95,7 +95,7 @@ if (!window.__techErrorsOn) {
         });
         /* منع التكرار بين التابات: مفتاح ثابت (وقت + نوع). بنحجزه بعد النجاح بس،
            عشان الفشل ما يقفلش السجل على التاب التانية. */
-        const sid = 'aqari_te_sent_' + String(r.t || '') + '_' + String(r.kind || '').slice(0, 20);
+        const sid = 'aqari_demo1e387::aqari_te_sent_' + String(r.t || '') + '_' + String(r.kind || '').slice(0, 20);
         try {
           if (localStorage.getItem(sid)) { r.sent = true; changed = true; continue; }
         } catch (e) {}

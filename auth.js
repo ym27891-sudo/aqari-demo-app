@@ -63,7 +63,7 @@ const withTimeout = (p, ms, tag) => Promise.race([
     new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('timeout: ' + tag), { code: 'aqari/timeout', tag })), ms))
 ]);
 
-const PROPERTIES_CACHE_KEY = 'realstate_properties_cache_v1';
+const PROPERTIES_CACHE_KEY = 'aqari_demo1e387::realstate_properties_cache_v1';
 const PROPERTIES_CACHE_TTL_MS = 15 * 60 * 1000;
 
 const readStorageCache = (key) => {
@@ -936,7 +936,7 @@ async function initAppListeners() {
            __propsSideFxTimer = null;
            try { writeStorageCache(PROPERTIES_CACHE_KEY, { data: window.dataStore, timestamp: Date.now() }); } catch (e) {}
            try {
-               const syncChannel = new BroadcastChannel('aqari_sync_channel');
+               const syncChannel = new BroadcastChannel('aqari_demo1e387::aqari_sync_channel');
                syncChannel.postMessage({ type: 'UPDATE_BROKER', payload: window.dataStore });
            } catch (e) {}
        }, 1500);
@@ -982,7 +982,7 @@ async function initAppListeners() {
                    try {
                        if (!(window.soldAndBookedCache instanceof Map)) window.soldAndBookedCache = new Map();
                        window.soldAndBookedCache.set(rid, fresh);
-                       localStorage.setItem('aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
+                       localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
                    } catch (e) {}
                } else {
                    window.dataStore.splice(ix, 1);
@@ -1046,7 +1046,7 @@ async function initAppListeners() {
         if (initialUpdateLoad) { initialUpdateLoad = false; lastForceSeen = stamp; return; }
         if (!stamp || stamp === lastForceSeen) return; // نبضة/دلتا عادية: من غير reload ومن غير مسح كاش
         lastForceSeen = stamp;
-        try { localStorage.setItem('aqari_resume_view', String(window.currentViewId || window.currentTab || '')); } catch (e) {}
+        try { localStorage.setItem('aqari_demo1e387::aqari_resume_view', String(window.currentViewId || window.currentTab || '')); } catch (e) {}
         if(window.showToast) window.showToast("🚀 يتم الآن تحديث النظام للإصدار الأحدث برمجياً...", "success");
         setTimeout(() => { window.location.reload(); }, 1200);
     });
@@ -1074,8 +1074,8 @@ async function initAppListeners() {
 
     const __soldCacheSave = () => {
         try {
-            localStorage.setItem('aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
-            localStorage.setItem('aqari_sold_booked_cache_ts_v5', String(Date.now()));
+            localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
+            localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_ts_v5', String(Date.now()));
         } catch (e) {}
     };
 
