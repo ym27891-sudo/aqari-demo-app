@@ -339,31 +339,33 @@
 })();
 </script>
 <script>
-
 /* ================= INSTRUMENTED BUILD - DEMO ONLY - TEMPORARY =================
-   Build tag stays e67bdcc because the version guard reloads the page once when the tag differs from
-   version.json, and a reload would wipe the instrument. Identity is window.__AQARI_INSTR, printed on
-   every record and in the diagnostics footer.
-   What it records, all into localStorage aqari_instr_v1, written the moment each happens:
-     BOOT   - what this build is and what it measures
-     READY  - which targets were found and wrapped, and which were missing
-     S/E    - start and end of every call of every wrapped function, with dur and self time
-     SNAP   - every Firestore snapshot callback, with its file label and duration (always on here)
-     LONG   - every long task over 1000 ms, with start, end and duration
-     HTML   - every innerHTML assignment of 20000 characters or more, with the element id and length
-   Nothing here changes behaviour: every wrapper calls through, and the innerHTML hook calls the
-   original setter. */
-window.__AQARI_INSTR = 'INSTR-20261216c';
+   Identity: window.__AQARI_INSTR. Build tag is pinned in the guard block below and the bump workflow
+   rewrites it together with version.json, so the guard compares equal and never reloads mid-run.
+   Storage, all written the moment each record happens:
+     aqari_instr_v1        S/E per wrapped call (dur + self), SNAP per snapshot callback, BOOT, READY
+     aqari_instr_long_v1   LONG - every main-thread task over 1000 ms, with start, end and duration
+     aqari_instr_guard_v1  GUARD - one per version check: the build it found, ours, and whether it reloads
+     aqari_instr_html_v1   HTML - every innerHTML assignment of 20000 characters or more, id and length
+   LONG, GUARD and HTML live in their own keys on purpose: a 57-second task or the one guard decision
+   must not be evicted by a thousand S/E pairs turning over the shared ring in seconds. */
+window.__AQARI_INSTR = 'INSTR-20261216e';
 (function () {
     var KEY = 'aqari_instr_v1', CAP = 220, SEQ = 0, wraps = {};
+    var KEY_LONG = 'aqari_instr_long_v1', KEY_GUARD = 'aqari_instr_guard_v1', KEY_HTML = 'aqari_instr_html_v1';
+    var CAP_LONG = 20, CAP_GUARD = 20, CAP_HTML = 60;
     var T0 = (window.performance && performance.now) ? performance.now() : Date.now();
     function now() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
-    function read() { try { var a = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-    function flush(rec) {
+    function readKey(k) { try { var a = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+    function push(k, cap, rec) {
         rec.b = window.__AQARI_INSTR;
-        try { var a = read(); a.push(rec); if (a.length > CAP) a = a.slice(a.length - CAP); localStorage.setItem(KEY, JSON.stringify(a)); } catch (e) {}
+        try { var a = readKey(k); a.push(rec); if (a.length > cap) a = a.slice(a.length - cap); localStorage.setItem(k, JSON.stringify(a)); } catch (e) {}
         try { (window.__aqariInstr = window.__aqariInstr || []).push(rec); } catch (e) {}
     }
+    function flush(rec) { push(KEY, CAP, rec); }
+    function flushLong(rec) { push(KEY_LONG, CAP_LONG, rec); }
+    function flushGuard(rec) { push(KEY_GUARD, CAP_GUARD, rec); }
+    function flushHtml(rec) { push(KEY_HTML, CAP_HTML, rec); }
     var stack = [];
     function record(name, fn) {
         return function () {
@@ -393,7 +395,6 @@ window.__AQARI_INSTR = 'INSTR-20261216c';
         w.__aqariInstr = true;
         try { window[name] = w; } catch (e) {}
     }
-    /* كل دالة بترسم أو بتحسب من dataStore أو allUsersData. أي واحدة ناقصة هي اللي ضيّعت يومين. */
     var NAMES = ['renderTable', '__renderTableNow', 'renderTabs', 'applyPermissionsToUI',
         'renderUnifiedUserList', 'syncSoldAndBookedOnce', 'updateDashboardPulse', 'updateReportData',
         'renderHotDeals', 'renderResale', 'renderAnalyticsTab', 'renderTeamsManagementList',
@@ -421,7 +422,6 @@ window.__AQARI_INSTR = 'INSTR-20261216c';
     if (document.readyState === 'complete') retry(24); else window.addEventListener('load', function () { retry(24); });
     setTimeout(report, 12000);
 
-    /* مستمعو فايرستور: مقيسين دايماً في البيلد ده، مش بس مع ?probe. سطر لكل نداء مع مدته. */
     var snapN = 0;
     window.__aqariSnapWrap = function (raw, file) {
         return function () {
@@ -435,31 +435,66 @@ window.__AQARI_INSTR = 'INSTR-20261216c';
         };
     };
 
-    /* المهمة الطويلة نفسها، ببدايتها ونهايتها، عشان التجميد يتربط بالسجلات اللي حواليه. */
     try {
         if (window.PerformanceObserver && PerformanceObserver.supportedEntryTypes && PerformanceObserver.supportedEntryTypes.indexOf('longtask') !== -1) {
             new PerformanceObserver(function (list) {
                 list.getEntries().forEach(function (e) {
                     if (e.duration < 1000) return;
-                    flush({ k: 'LONG', start: Math.round(e.startTime), end: Math.round(e.startTime + e.duration),
+                    flushLong({ k: 'LONG', start: Math.round(e.startTime), end: Math.round(e.startTime + e.duration),
                             dur: Math.round(e.duration), at: Math.round(now() - T0) });
                 });
             }).observe({ entryTypes: ['longtask'] });
         }
     } catch (e) {}
 
-    /* كتابة HTML كبيرة: البارس والـlayout هما المرشح اللي فاضل، وبيعيشوا جوه دوال سريعة. */
+    /* ===== FIX UNDER MEASUREMENT (demo only) =====
+       الكتابة في حاوية مخفية (offsetParent === null) بتتأجل لحد ما تبان، والكتابة بنفس المحتوى بالحرف
+       بتتخطى. الاثنان بيتمّوا من نفس نقطة المرور، فكل الراسمين بيستفيدوا من غير ما نلمس الأربعين دالة. */
+    var pending = new Map(), lastHtml = new WeakMap();
+    function hiddenEl(el) { try { return !el.offsetParent && el.tagName !== 'BODY' && el.tagName !== 'HTML'; } catch (e) { return false; } }
+    var flushTimer = null;
+    function flushPending(why) {
+        if (!pending.size) return;
+        pending.forEach(function (html, el) {
+            try {
+                if (!el || !el.isConnected) { pending.delete(el); return; }
+                if (hiddenEl(el)) return;
+                pending.delete(el);
+                origSet.call(el, html);
+                lastHtml.set(el, html);
+                flushHtml({ k: 'FLUSH', why: why || '', id: el.id || el.tagName || '', len: html.length, at: Math.round(now() - T0) });
+            } catch (e) {}
+        });
+        if (!pending.size && flushTimer) { clearInterval(flushTimer); flushTimer = null; }
+    }
+    function armFlush() {
+        if (flushTimer) return;
+        flushTimer = setInterval(function () { flushPending('tick'); }, 400);
+    }
+    document.addEventListener('click', function () { setTimeout(function () { flushPending('click'); }, 0); }, true);
     try {
         var proto = window.Element && Element.prototype;
         var desc = proto && Object.getOwnPropertyDescriptor(proto, 'innerHTML');
-        if (desc && desc.set) {
-            var origSet = desc.set;
+        var origSet = desc && desc.set;
+        if (origSet) {
             Object.defineProperty(proto, 'innerHTML', {
                 configurable: true, enumerable: desc.enumerable, get: desc.get,
                 set: function (v) {
                     try {
-                        if (typeof v === 'string' && v.length >= 20000) {
-                            flush({ k: 'HTML', id: this.id || (this.tagName || ''), len: v.length, at: Math.round(now() - T0) });
+                        if (typeof v === 'string') {
+                            var id = this.id || this.tagName || '';
+                            if (v.length >= 20000) {
+                                var prev = lastHtml.get(this);
+                                if (prev === v) { flushHtml({ k: 'SKIP', id: id, len: v.length, at: Math.round(now() - T0) }); return; }
+                                lastHtml.set(this, v);
+                                if (hiddenEl(this)) {
+                                    pending.set(this, v);
+                                    armFlush();
+                                    flushHtml({ k: 'DEFER', id: id, len: v.length, at: Math.round(now() - T0) });
+                                    return;
+                                }
+                                flushHtml({ k: 'HTML', id: id, len: v.length, at: Math.round(now() - T0) });
+                            }
                         }
                     } catch (e) {}
                     return origSet.call(this, v);
@@ -468,19 +503,24 @@ window.__AQARI_INSTR = 'INSTR-20261216c';
         }
     } catch (e) {}
 
-    window.__aqariInstrFlush = flush;
-    window.__aqariInstrDump = function () { return read(); };
-    window.__aqariInstrClear = function () { try { localStorage.removeItem(KEY); } catch (e) {} return true; };
+    window.__aqariFlushPending = function () { flushPending('manual'); return pending.size; };
+    window.__aqariInstrFlush = flushGuard;   /* the guard block calls this for its GUARD record */
+    window.__aqariInstrDump = function () {
+        return { calls: readKey(KEY), long: readKey(KEY_LONG), guard: readKey(KEY_GUARD), html: readKey(KEY_HTML) };
+    };
+    window.__aqariInstrClear = function () {
+        try { localStorage.removeItem(KEY); localStorage.removeItem(KEY_LONG); localStorage.removeItem(KEY_GUARD); localStorage.removeItem(KEY_HTML); } catch (e) {}
+        return true;
+    };
     var nav = 'navigate';
     try { nav = (performance.getEntriesByType('navigation')[0] || {}).type || 'navigate'; } catch (e) {}
     flush({ k: 'BOOT', at: 0, nav: nav, w: window.innerWidth + 'x' + window.innerHeight,
             tz: (new Date()).getTimezoneOffset(), hc: (navigator.hardwareConcurrency || 0),
             note: 'INSTRUMENTED BUILD ' + window.__AQARI_INSTR + ' - demo only, NOT a production build. '
-                + 'Records S/E per call of ' + NAMES.length + ' render and permission functions with dur and self time, '
-                + 'SNAP per Firestore snapshot callback (always on in this build), LONG for every task over 1000 ms with '
-                + 'start and end, HTML for every innerHTML assignment of 20000 characters or more with the element id and '
-                + 'length. Every record is written to localStorage aqari_instr_v1 the moment it happens, starts included, '
-                + 'so a wedged tab leaves the last start behind and that start names the function.' });
+                + 'aqari_instr_v1: S/E per call of ' + NAMES.length + ' render and permission functions with dur and self, '
+                + 'plus SNAP per snapshot callback. aqari_instr_long_v1: LONG for every task over 1000 ms with start and end. '
+                + 'aqari_instr_guard_v1: GUARD per version check. aqari_instr_html_v1: HTML for every innerHTML assignment '
+                + 'of 20000 characters or more with element id and length. Written the moment each happens.' });
     try { console.warn('[INSTR] ' + window.__AQARI_INSTR + ' - demo only, not a production build'); } catch (e) {}
 })();
 </script>
