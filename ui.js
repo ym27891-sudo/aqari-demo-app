@@ -236,7 +236,7 @@ document.addEventListener('keydown', (event) => {
     if (window.__aqariAssistantLoaded) return;
     window.__aqariAssistantLoaded = true;
     var s = document.createElement('script');
-    s.src = 'assistant.js?v=e67bdcc';
+    s.src = 'assistant.js?v=d2b07f8';
     s.async = true;
     s.onerror = function () { window.__aqariAssistantLoaded = false; };
     document.head.appendChild(s);
@@ -260,7 +260,7 @@ document.addEventListener('keydown', (event) => {
     if (window.__aqariUserLimitLoader) return;
     window.__aqariUserLimitLoader = true;
     var s = document.createElement('script');
-    s.src = 'user_limit.js?v=e67bdcc';
+    s.src = 'user_limit.js?v=d2b07f8';
     s.async = true;
     s.onerror = function () { window.__aqariUserLimitLoader = false; };
     document.head.appendChild(s);
