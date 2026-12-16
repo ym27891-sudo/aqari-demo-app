@@ -330,7 +330,7 @@
 </script>
 <script>
 /* حارس التحديث التلقائي: كل نشر جديد له رقم نسخة في version.json. لو الصفحة المفتوحة أقدم، بتتحدث لوحدها مرة واحدة عند الفتح (بدون مسح كاش)، ولو الصفحة مفتوحة من فترة بتظهر شريط تحديث. */
-window.__AQARI_BUILD = '7238888';
+window.__AQARI_BUILD = 'd16c0df';
 (function () {
     var B = window.__AQARI_BUILD, K = 'aqari_build_reload', last = Date.now();
     /* تحديث تلقائي بس والصفحة زي ما هي: أول لمسة أو أول حرف من المستخدم بتلغي الريلود التلقائي
@@ -1502,23 +1502,50 @@ window.onerror = function(message, source, lineno, colno, error) {
 // 💡 بوابة العميل: فحص الرابط المخصص وإظهار البوابة مباشرةً
 document.addEventListener('DOMContentLoaded', async () => {
     const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.has('portal')) {
-        // إظهار بوابة العميل وإخفاء باقي النظام وحجب شاشات التحميل
-        document.getElementById('customerPortalSection').classList.remove('hidden');
-        document.getElementById('customerPortalSection').classList.add('flex');
-        if (document.getElementById('initialLoader')) document.getElementById('initialLoader').style.display = 'none';
-        
+    if (!urlParams.has('portal')) return;
+
+    // إظهار بوابة العميل وإخفاء باقي النظام وحجب شاشات التحميل
+    document.getElementById('customerPortalSection').classList.remove('hidden');
+    document.getElementById('customerPortalSection').classList.add('flex');
+    if (document.getElementById('initialLoader')) document.getElementById('initialLoader').style.display = 'none';
+
+    var portalBody = document.getElementById('portalBody');
+    var portalChip = document.getElementById('portalBuyerChip');
+    var portalErr = document.getElementById('portalErrorPanel');
+    var portalReason = document.getElementById('portalErrorReason');
+    var portalRetry = document.getElementById('portalRetryBtn');
+
+    /* لوحة الخطأ: بتحل مكان الكشف بدل ما تفضل شاشة نصها "جاري التحميل..." ومفيش قدام العميل أي حاجة يعملها */
+    function showPortalError(msg) {
+        if (portalBody) portalBody.classList.add('hidden');
+        if (portalChip) portalChip.classList.add('hidden');
+        if (portalReason) portalReason.textContent = msg;
+        if (portalErr) portalErr.classList.remove('hidden');
+    }
+    function hidePortalError() {
+        if (portalErr) portalErr.classList.add('hidden');
+        if (portalBody) portalBody.classList.remove('hidden');
+        if (portalChip) portalChip.classList.remove('hidden');
+    }
+
+    async function loadPortal() {
+        var propId = '';
+        try { propId = atob(urlParams.get('portal')); } catch (e) { propId = ''; }
+        if (!propId) {
+            showPortalError('الرابط اللي فتحته مش صالح. راجع الرابط اللي وصلك، أو اطلب رابط جديد من خدمة العملاء.');
+            return;
+        }
+        hidePortalError();
         try {
-            const propId = atob(urlParams.get('portal')); // فك تشفير الكود
             const { doc, getDoc } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
             const { db } = await import('./firebase-config.js');
-            
+
             const snap = await getDoc(doc(db, 'properties', propId));
             if (!snap.exists()) {
-                alert("عفواً، لا يوجد بيانات متاحة حالياً لهذه الوحدة.");
+                showPortalError('مفيش بيانات متاحة للوحدة دي. ممكن الرابط يكون قديم أو الوحدة اتشالت. جرّب "إعادة المحاولة"، ولو المشكلة استمرت تواصل مع خدمة العملاء.');
                 return;
             }
-            
+
             const prop = snap.data();
             document.getElementById('portalBuyerName').innerText = prop.buyerName || 'عميلنا العزيز';
             document.getElementById('portalUnitCode').innerText = prop.code;
@@ -1572,11 +1599,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             
             if (hasLate) document.getElementById('portalLateAlert').classList.remove('hidden');
-            
         } catch (e) {
             console.error("Portal Error:", e);
+            showPortalError('حصلت مشكلة في تحميل بيانات الكشف. اتأكد من اتصال الإنترنت وجرّب "إعادة المحاولة". لو المشكلة استمرت تواصل مع خدمة العملاء.');
         }
     }
+
+    if (portalRetry) portalRetry.addEventListener('click', function () { loadPortal(); });
+    loadPortal();
 });
 </script>
     <link class="program-favicon" rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
@@ -1672,7 +1702,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=7238888">
+<link rel="stylesheet" href="style.css?v=d16c0df">
 <style>
    /* تحسين جودة الخطوط والقراءة + خلفية لايت مود دافئة ومريحة للعين */
     body { 
@@ -1993,20 +2023,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         display: inline-block !important;
     }
 </style>
-    <script src="excel_style.js?v=7238888"></script>
-    <script src="state.js?v=7238888"></script>
-    <script src="ui.js?v=7238888"></script>
+    <script src="excel_style.js?v=d16c0df"></script>
+    <script src="state.js?v=d16c0df"></script>
+    <script src="ui.js?v=d16c0df"></script>
     
-    <script type="module" src="inventory.js?v=7238888"></script>
+    <script type="module" src="inventory.js?v=d16c0df"></script>
     
-    <script type="module" src="reports.js?v=7238888"></script>
+    <script type="module" src="reports.js?v=d16c0df"></script>
     
     
-    <script type="module" src="plans_guard.js?v=7238888"></script>
-    <script type="module" src="building_import.js?v=7238888"></script>
+    <script type="module" src="plans_guard.js?v=d16c0df"></script>
+    <script type="module" src="building_import.js?v=d16c0df"></script>
     <script>
 /* تحميل موديولات التطبيق بإصدار البيلد نفسه: قبل كده كانت مثبتة على أرقام ثابتة
-   (auth.js?v=7238888 ...) فالتحديث مكنش بيوصل للمتصفحات اللي عندها نسخة قديمة في الكاش. */
+   (auth.js?v=d16c0df ...) فالتحديث مكنش بيوصل للمتصفحات اللي عندها نسخة قديمة في الكاش. */
 (function () {
     var B = window.__AQARI_BUILD || '1';
     ['auth.js', 'admin.js', 'finance.js', 'features.js'].forEach(function (f) {
@@ -2017,11 +2047,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 })();
 </script>
-    <script type="module" src="brokers.js?v=7238888"></script>
+    <script type="module" src="brokers.js?v=d16c0df"></script>
 
-<link rel="stylesheet" href="tailwind.css?v=7238888">
-<link rel="stylesheet" href="theme_cool.css?v=7238888">
-<link rel="stylesheet" href="mobile_fix.css?v=7238888">
+<link rel="stylesheet" href="tailwind.css?v=d16c0df">
+<link rel="stylesheet" href="theme_cool.css?v=d16c0df">
+<link rel="stylesheet" href="mobile_fix.css?v=d16c0df">
 </head>
 <!-- تغيير الخلفية للون رصاصي مريح للعين -->
 <body class="bg-[#f8fafc] text-right font-sans text-slate-800">
@@ -2218,11 +2248,11 @@ html.aqs-on #initialLoader{visibility:hidden!important}
         <div class="bg-navy text-white p-6 text-center shadow-lg rounded-b-[2rem] relative">
             <h1 class="text-2xl font-black italic font-serif tracking-tighter mb-1">Aqari ERP</h1>
             <p class="text-blue-200 text-xs font-bold">بوابة العميل الرقمية المخصصة</p>
-            <div class="absolute -bottom-6 left-1/2 transform -translate-x-1/2 w-max bg-white text-navy font-black px-6 py-2 rounded-xl shadow-md border border-slate-100 flex items-center gap-2">
+            <div id="portalBuyerChip" class="absolute -bottom-6 left-1/2 transform -translate-x-1/2 w-max bg-white text-navy font-black px-6 py-2 rounded-xl shadow-md border border-slate-100 flex items-center gap-2">
                 👤 كشف حساب لـ: <span id="portalBuyerName" class="text-blue-600">جاري التحميل...</span>
             </div>
         </div>
-        <div class="flex-1 w-full max-w-3xl mx-auto p-6 mt-8 space-y-6">
+        <div id="portalBody" class="flex-1 w-full max-w-3xl mx-auto p-6 mt-8 space-y-6">
             <div class="grid grid-cols-2 gap-4">
                 <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 text-center">
                     <p class="text-[10px] text-slate-400 font-bold mb-1">الوحدة المتعاقد عليها</p>
@@ -2264,6 +2294,15 @@ html.aqs-on #initialLoader{visibility:hidden!important}
             </div>
             
             <p class="text-center text-[10px] text-slate-400 font-bold">تم إصدار هذا الكشف آلياً من نظام إدارة عقاري اليوم.</p>
+        </div>
+        <div id="portalErrorPanel" class="hidden flex-1 w-full max-w-3xl mx-auto p-6 mt-8">
+            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 text-center">
+                <div class="text-4xl mb-3">&#9888;&#65039;</div>
+                <h3 class="text-lg font-black text-slate-800 mb-2">تعذر عرض كشف الحساب</h3>
+                <p id="portalErrorReason" class="text-sm text-slate-600 font-bold leading-7 mb-5"></p>
+                <button id="portalRetryBtn" type="button" class="bg-navy text-white font-black px-8 py-2.5 rounded-xl shadow-sm">إعادة المحاولة</button>
+                <p class="text-[11px] text-slate-500 font-bold mt-5">لو المشكلة استمرت، تواصل مع خدمة العملاء.</p>
+            </div>
         </div>
     </div>
 <!-- داتا ليست بأسماء الموظفين لتسهيل الاختيار -->
@@ -2493,7 +2532,7 @@ html.aqs-on #initialLoader{visibility:hidden!important}
            فالفحص القديم كان بيفضل يعدّي والتطبيق شغال. بنستخدم إشارة الجاهزية الحقيقية بدل شكل العنصر:
            الجدول اترسم، أو السبلاش نفسه قرر إن البرنامج جاهز وقفل. */
         if (rowsRendered()) return;
-        if (window.__aqariSplashStats && window.__aqariSplashStats.hiddenAt) return;
+        if (window.__aqariSplashStats && window.__aqariSplashStats.reason === 'ready') return;
         if (SHOWN) return;
         SHOWN = true;
         var e = lastErr();
@@ -2518,7 +2557,14 @@ html.aqs-on #initialLoader{visibility:hidden!important}
         var note = mk('div', 'font-size:10px;font-weight:600;color:#53606a;line-height:1.7;margin-top:10px', 'الإصلاح بيشيل البيانات المحفوظة على الجهاز بس (هتدخل بحسابك تاني). بيانات السيرفر ما بتتأثرش. لو المشكلة فضلت، ابعت صورة الشاشة دي للدعم.');
         b2.onclick = function () { if (!confirm('الإصلاح هيمسح البيانات المحفوظة على الجهاز ده ويسجل خروجك، وهتدخل بحسابك تاني. بيانات السيرفر ما بتتأثرش. تكمل؟')) return; repair(note, b2); };
         b3.onclick = function () { copyDetails(note); };
-        row.appendChild(b1); if (e) row.appendChild(b2); row.appendChild(b3);
+        /* البوابة على "الإقلاع واقف" مش على "فيه خطأ مسجل": التعليق الصامت مالوش سطر خطأ،
+           وهو بالظبط الحالة اللي المستخدم محتاج فيها الإصلاح. بنخفي الزرار بس طول ما الإقلاع بيتحرك:
+           12 ثانية من غير أي خطوة جديدة = واقف. أطول خطوة مشروعة هي قراءة مستند المستخدم بسقف 8 ثواني.
+           (كانت 20، واتغيرت لأن السبلاش بيقفل عند 30 ثانية فالفجوة للكارت تقدر تكون 15 ثانية بس) */
+        var __steps = window.__aqariBootSteps || [];
+        var __lastT = __steps.length ? (__steps[__steps.length - 1].t || 0) : 0;
+        var __stalled = (performance.now() - __lastT) >= 12000; /* 12 ثانية: السبلاش بيقفل عند 30 ثانية فالفجوة للكارت (45) تقدر تكون 15 ثانية بس */
+        row.appendChild(b1); if (e || __stalled) row.appendChild(b2); row.appendChild(b3);
         box.appendChild(row); box.appendChild(note);
         l.innerHTML = ''; l.appendChild(box);
     }, 45000);
@@ -5694,8 +5740,8 @@ html:not(.dark):not(.ow) #adminReportModal #reportTableWrap thead th:first-child
     };
 })();
 </script>
-<script src="broker_projection.js?v=7238888"></script>
-    <script src="hr_hook.js?v=7238888"></script>
+<script src="broker_projection.js?v=d16c0df"></script>
+    <script src="hr_hook.js?v=d16c0df"></script>
 </body>
 </html>
 
