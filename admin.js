@@ -392,7 +392,7 @@ window.handleStatusChangeTrigger = (id, value, code) => {
                         localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_ts_v5', String(Date.now()));
                     } catch (_) {}
                 }
-                try { sessionStorage.removeItem('realstate_properties_cache_v1'); } catch (_) {}
+                try { sessionStorage.removeItem('aqari_demo1e387::realstate_properties_cache_v1'); } catch (_) {}
                 if (typeof window.renderTable === 'function') window.renderTable();
                 if (typeof window.updateDashboardPulse === 'function') window.updateDashboardPulse();
                 if(window.addLog) window.addLog(`تحديث ${code} لـ ${value}`);

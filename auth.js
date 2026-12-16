@@ -48,7 +48,7 @@ const withTimeout = (p, ms, tag) => Promise.race([
     new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('timeout: ' + tag), { code: 'aqari/timeout', tag })), ms))
 ]);
 
-const PROPERTIES_CACHE_KEY = 'realstate_properties_cache_v1';
+const PROPERTIES_CACHE_KEY = 'aqari_demo1e387::realstate_properties_cache_v1';
 const PROPERTIES_CACHE_TTL_MS = 15 * 60 * 1000;
 
 const readStorageCache = (key) => {
