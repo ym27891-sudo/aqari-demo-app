@@ -654,13 +654,19 @@ window.__renderTableNow = () => {
 // فالجهاز الضعيف كان بيتجمد (Page Unresponsive). هنا الطلبات المتتالية بتتجمع في
 // رسمة واحدة بحد أقصى كل 120 مللي ثانية — نفس الشكل والبيانات بالظبط، بس بدون تكرار.
 (function () {
-    let scheduled = false, lastRun = 0;
+    /* جدولة واحدة لكل الرسمات: أي نداء لـrenderTable بيتجمّع مع اللي بعده في رسمة واحدة
+       بعد 250 مللي ثانية من آخر نداء. مفيش نداء بيعدّي مباشرة على __renderTableNow،
+       فانفجار الأحداث (نبضات/دلتا/إشعارات) بيبقى رسمة واحدة مش رسمة لكل حدث. */
+    const RENDER_DEBOUNCE_MS = 250;
+    let timer = null, dirty = false, lastRun = 0;
     window.renderTable = () => {
-        if (scheduled) return;
-        scheduled = true;
-        const wait = Math.max(0, 120 - (Date.now() - lastRun));
-        setTimeout(() => {
-            scheduled = false;
+        dirty = true;
+        if (timer) return;
+        const wait = Math.max(0, RENDER_DEBOUNCE_MS - (Date.now() - lastRun));
+        timer = setTimeout(() => {
+            timer = null;
+            if (!dirty) return;
+            dirty = false;
             lastRun = Date.now();
             try { window.__renderTableNow(); } catch (e) { console.error('renderTable failed:', e); }
         }, wait);

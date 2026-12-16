@@ -22,7 +22,8 @@ window.auditActorPick = window.auditActorPick || function () {
 };
 import('./commission_effective.js').catch(() => {});
 import { db, auth } from './firebase-config.js';
-import { collection, addDoc, updateDoc, doc, deleteDoc, serverTimestamp, query, orderBy, limit, onSnapshot, where, writeBatch, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { collection, addDoc, updateDoc, doc, deleteDoc, serverTimestamp, query, orderBy, limit, onSnapshot as __rawOnSnapshot, where, writeBatch, getDocs, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+const onSnapshot = (window.__aqariSnapWrap ? window.__aqariSnapWrap(__rawOnSnapshot, "admin") : __rawOnSnapshot);
 
 // 🧹 مصدر واحد لمسح بقايا البيعة من أي وحدة بتخرج من (تم البيع / تم الحجز): كل مسار بيكتب الحالة لازم يستخدمه.
 // بيرجع قيم عادية بس (مفيش أي sentinel) عشان تتكتب في الفايربيز وتتحط في الذاكرة بنفس الشكل.
@@ -959,6 +960,21 @@ window.applyPermissionsToRoleForm = (perms = {}) => {
     // الرتب القديمة اللي اتعملت قبل صلاحية فلتر المدة: تفضل شغالة لحد ما حد يقفلها بنفسه
     const periodChk = document.getElementById('chk_sales_period');
     if (periodChk && perms && perms.canSalesPeriod === undefined) periodChk.checked = true;
+    // صلاحيات الريسيل الأربعة بتتحل هنا بنفس قواعد auth.js بالحرف (نفس السطور اللي بتتحسب بيها
+    // myPermissions وقت الدخول)، فاللي بيشوفه المستخدم في المربع هو اللي شغال فعلاً، والحفظ بيكتب
+    // نفس القيمة من غير ما يقلبها. القيمة الافتراضية للرتبة بتيجي من getDefaultPermissions،
+    // ودي مش بالضرورة اللي auth.js بيحسبها للمفاتيح اللي مش متخزنة.
+    const storedResale = perms || {};
+    const resaleEffective = {
+        chk_resale_view: storedResale.canViewResale !== undefined ? !!storedResale.canViewResale : true,
+        chk_resale_add: !!(storedResale.canAddResale || false),
+        chk_resale_delete: !!(storedResale.canDeleteResale || false),
+        chk_resale_sell: storedResale.canSellResale !== undefined ? !!storedResale.canSellResale : !!(storedResale.canAddResale || false)
+    };
+    Object.keys(resaleEffective).forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.checked = resaleEffective[id];
+    });
 };
 
 window.openEditRole = (roleId) => {
@@ -1012,11 +1028,19 @@ window.createNewRole = async (e) => {
 
     try {
         if (window.currentEditingRoleId) {
-            await updateDoc(doc(db, 'roles', window.currentEditingRoleId), {
+            /* ملف الرتبة ومرآة الصلاحيات في نفس الـ batch: يا الاتنين يتكتبوا يا ولا واحد */
+            /* الاسم القديم بنقراه من المستند نفسه مش من الذاكرة: لو الذاكرة لسه ما اتحملتش،
+               المرآة القديمة كانت هتفضل مكانها وتفضل مختلفة عن الرتبة. */
+            const _oldRoleSnap = await getDoc(doc(db, 'roles', window.currentEditingRoleId));
+            const _oldRoleName = _oldRoleSnap.exists() ? String(_oldRoleSnap.data().name || '') : '';
+            const _updBatch = writeBatch(db);
+            _updBatch.update(doc(db, 'roles', window.currentEditingRoleId), {
                 name: roleName,
                 perms,
                 updatedTime: serverTimestamp()
             });
+            window.__roleMirrorWrite(_updBatch, roleName, perms, _oldRoleName);
+            await _updBatch.commit();
             if (window.addLog) window.addLog(`تم تعديل رتبة: ${roleName}`);
             alert('✅ تم تحديث الرتبة وتطبيق صلاحياتها بنجاح!');
             window.currentEditingRoleId = null;
@@ -1027,11 +1051,17 @@ window.createNewRole = async (e) => {
                 saveBtn.classList.add('bg-navy');
             }
         } else {
-            await addDoc(collection(db, 'roles'), {
+            /* معرّف الرتبة بيتولد هنا بنفس نمط باقي الكود، لأن doc(collection(...)) بيرمي خطأ في نسخة الـ SDK دي */
+            const _newRoleId = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+            const _newRoleRef = doc(db, 'roles', _newRoleId);
+            const _newBatch = writeBatch(db);
+            _newBatch.set(_newRoleRef, {
                 name: roleName,
                 perms,
                 time: serverTimestamp()
             });
+            window.__roleMirrorWrite(_newBatch, roleName, perms, null);
+            await _newBatch.commit();
             if (window.addLog) window.addLog(`تم إنشاء رتبة جديدة: ${roleName}`);
             alert('✅ تم حفظ الرتبة واعتماد صلاحياتها بنجاح!');
         }
@@ -1052,8 +1082,16 @@ window.deleteRole = async (id, roleName) => {
         return alert("⚠️ لا تملك صلاحية لحذف الرتب.");
     }
     if (confirm(`هل أنت متأكد من حذف رتبة "${roleName}" نهائياً؟`)) {
-        await deleteDoc(doc(db, 'roles', id));
-        if(window.addLog) window.addLog(`تم حذف الرتبة: ${roleName}`);
+        try {
+            /* الرتبة ومرآتها في نفس الـ batch */
+            const _delBatch = writeBatch(db);
+            _delBatch.delete(doc(db, 'roles', id));
+            if (String(roleName || '').trim()) _delBatch.delete(window.__rolePermsRef(roleName));
+            await _delBatch.commit();
+            if(window.addLog) window.addLog(`تم حذف الرتبة: ${roleName}`);
+        } catch (err) {
+            alert('❌ الرتبة ما اتحذفتش: ' + err.message);
+        }
     }
 };
 
@@ -1291,6 +1329,18 @@ window.renderTeamsManagementList = () => {
     let fTeams = teamsStore;
     if (window.myPermissions.isTeamLeader && currentUserRole !== 'admin') {
         fTeams = teamsStore.filter(t => t.id === window.currentUserTeamId);
+    }
+
+    /* فلتر الفرق: نفس صندوق البحث في الشاشة (#empSearchBoxFullScreen) بيفلتر الفرق كمان،
+       والمسح بيرجّع القايمة كلها. قبل كده الدالة مكانتش بتقرأ أي قيمة بحث خالص. */
+    const _teamQ = String((document.getElementById('empSearchBoxFullScreen') || {}).value || '').trim().toLowerCase();
+    if (_teamQ) {
+        const _teamsBefore = fTeams.length;
+        fTeams = fTeams.filter(t => String((t && t.name) || '').toLowerCase().indexOf(_teamQ) !== -1);
+        if (fTeams.length === 0) {
+            list.innerHTML = '<div class="p-4 w-full text-center text-slate-500 font-bold bg-slate-100 rounded-xl border border-dashed">مفيش فريق فيه «' + esc(_teamQ) + '» من ' + _teamsBefore + ' فريق.</div>';
+            return;
+        }
     }
 
     if (typeof fTeams === 'undefined' || !fTeams || fTeams.length === 0) {
@@ -2095,7 +2145,26 @@ const executeSmartPrint = (targetId) => {
     }, 1000);
 };
 
-window.print = window.printSection = window.printReceipt = () => {
+/* المرجع للطباعة الأصلية قبل أي override: بيستخدمه مسار استمارة الحجز اللي بيعتمد على CSS الصفحة */
+const __aqariNativePrint = window.print.bind(window);
+/* زرار جدول الأقساط: نفس بوابة الصلاحية اللي في features.js printSection (canExportFinance أو أدمن) */
+window.printScheduleTable = () => {
+    if (!(window.myPermissions && window.myPermissions.canExportFinance) && window.currentUserRole !== 'admin') {
+        return alert('عفواً، لا تمتلك صلاحية طباعة التقارير.');
+    }
+    window.print('cgScheduleWrap');
+};
+window.print = window.printSection = window.printReceipt = (targetId) => {
+    /* استمارة الحجز: الكلاس بيخلي CSS الطباعة يخفي كل حاجة إلا الورقة، فالطباعة الأصلية هي الصح */
+    if (document.body && document.body.classList.contains('print-reservation')) {
+        __aqariNativePrint();
+        return;
+    }
+    /* عنصر محدد: نطبع العنصر نفسه لوحده (جدول الشاشة الحالية) */
+    if (typeof targetId === 'string' && targetId && document.getElementById(targetId)) {
+        executeSmartPrint(targetId);
+        return;
+    }
     if (document.getElementById('adminReportModal') && document.getElementById('adminReportModal').style.display !== 'none') {
         executeSmartPrint('adminReportModal');
     } 
@@ -2776,7 +2845,8 @@ window.startBoardRequestsListener = async () => {
     if (boardRequestsUnsubscribe) boardRequestsUnsubscribe();
     boardRequestsListenerKey = listenerKey;
 
-    const { collection, onSnapshot, query, orderBy, where } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
+    const { collection, onSnapshot: __rawSnapBoard, query, orderBy, where } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
+    const onSnapshot = (window.__aqariSnapWrap ? window.__aqariSnapWrap(__rawSnapBoard, "admin-board") : __rawSnapBoard);
     
     let q;
     if (canManageBoard) {
@@ -3106,7 +3176,21 @@ window.printReservationForm = () => {
     
     document.getElementById('pr_sales_name').innerText = document.getElementById('res_sales_name').value;
 
-    // 2. إعطاء أمر الطباعة (المتصفح سيخفي كل شيء ويطبع الورقة المخفية بفضل الـ CSS)
+    // 2. الطباعة: الكلاس بيخلي CSS يخفي كل حاجة إلا الورقة، والمسح مضمون سواء afterprint اشتغلت أو لأ
+    document.body.classList.add('print-reservation');
+    let __prDone = false;
+    const __prRestore = () => {
+        if (__prDone) return;
+        __prDone = true;
+        document.body.classList.remove('print-reservation');
+        window.removeEventListener('afterprint', __prRestore);
+        window.removeEventListener('focus', __prFocus);
+        clearTimeout(__prFallback);
+    };
+    const __prFocus = () => { setTimeout(__prRestore, 500); };
+    window.addEventListener('afterprint', __prRestore);
+    window.addEventListener('focus', __prFocus);
+    const __prFallback = setTimeout(__prRestore, 15000);
     window.print();
 };
 

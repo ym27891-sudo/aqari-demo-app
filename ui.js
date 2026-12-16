@@ -21,9 +21,22 @@ window.switchAuthView = (formId) => {
 };
 
 // دوال تشغيل وإيقاف شاشة التحميل الفورية
+/* سجل صغير لآخر مرات ظهور/اختفاء اللودر: مين اللي طلبه ومنين، عشان لو اللودر علّق
+   نعرف السبب بدل ما نخمّن. مفيش أي تغيير في السلوك نفسه. */
+window.__aqariLoaderLog = window.__aqariLoaderLog || [];
+window.__aqariTrackLoader = (kind) => {
+    try {
+        const st = new Error().stack || '';
+        const line = st.split('\n').slice(2, 4).join(' <- ').replace(/https?:\/\/[^ )]+\//g, '').slice(0, 220);
+        window.__aqariLoaderLog.push({ at: Date.now(), kind: kind, from: line, store: Array.isArray(window.dataStore) ? window.dataStore.length : -1 });
+        if (window.__aqariLoaderLog.length > 20) window.__aqariLoaderLog.shift();
+        if (window.__aqariStep) window.__aqariStep('loader-' + kind, line.slice(0, 120));
+    } catch (e) {}
+};
 window.showLoader = () => { 
     const l = document.getElementById('global-loader'); 
     if(l) {
+        window.__aqariTrackLoader('show');
         l.style.display = 'flex'; 
         // Force reflow لضمان ظهور اللودر فوراً قبل أي عملية تقيلة
         void l.offsetWidth; 
@@ -31,11 +44,82 @@ window.showLoader = () => {
 };
 window.hideLoader = () => { 
     const l = document.getElementById('global-loader'); 
-    if(l) l.style.display = 'none'; 
+    if(l) {
+        window.__aqariTrackLoader('hide');
+        l.style.display = 'none'; 
+    }
 };
 
+/* حارس الإقلاع: لو المتجر اتعبّى والجدول فضل فاضي واللودر لسه ظاهر، بنرسم ونقفل اللودر
+   ونسجل الحادثة. بيقدر يشتغل ٣ مرات في تحميل الصفحة الواحد، وكل مرة محتاجة شرطها الكامل
+   (ست ثواني متصلة)، وبعد التالتة بيقف لحد ما الصفحة تتعمل لها reload. */
+(function () {
+    if (window.__aqariStallWatch) return;
+    const MAX_FIRES = 3;
+    const w = window.__aqariStallWatch = { streak: 0, fires: 0, stopped: false };
+    const rowsNow = () => document.querySelectorAll('#propertiesList tr').length;
+    const loaderVisible = () => {
+        const l = document.getElementById('global-loader');
+        if (!l) return false;
+        if (l.style.display === 'none') return false;
+        return getComputedStyle(l).display !== 'none';
+    };
+    setInterval(function () {
+        try {
+            if (w.stopped) return;
+            const store = Array.isArray(window.dataStore) ? window.dataStore.length : 0;
+            if (!loaderVisible() || store <= 0 || rowsNow() > 0) { w.streak = 0; return; }
+            w.streak++;
+            if (w.streak < 2) return;
+            w.fires++;
+            w.streak = 0;
+            if (w.fires >= MAX_FIRES) w.stopped = true;
+            const fireNo = w.fires;
+            const before = { store: store, rows: 0, fire: fireNo, loaderLog: (window.__aqariLoaderLog || []).slice(-8), boot: (window.__aqariBootLog || window.__aqariSteps || null) };
+            let renderError = '';
+            try { if (typeof window.renderTable === 'function') window.renderTable(); } catch (e) { renderError = String((e && e.message) || e); }
+            try { if (typeof window.hideLoader === 'function') window.hideLoader(); } catch (e) {}
+            setTimeout(function () {
+                try {
+                    const after = { rows: rowsNow(), loader: loaderVisible() ? 'visible' : 'none', fire: fireNo, firesThisLoad: w.fires };
+                    /* __aqariLog بيرفع {code, screen, version, at, uid} بس وبيتجاهل أي حقل زيادة،
+                       فالتفاصيل الكاملة بتتخزن على الجهاز هنا عشان تتقري من غير تخمين.
+                       بنحتفظ بآخر مرة بس + عدد المرات في التحميل ده. */
+                    try {
+                        localStorage.setItem('aqari_boot_stall_last', JSON.stringify({
+                            at: new Date().toISOString(), fire: fireNo, firesThisLoad: w.fires, maxFires: MAX_FIRES,
+                            before: before, after: after, renderError: renderError, build: window.__AQARI_BUILD || ''
+                        }));
+                    } catch (e) {}
+                    if (window.__aqariLog) window.__aqariLog('BOOT_STALL_RECOVERED', {
+                        msg: 'loader stuck with a full store and an empty table; rendered and cleared it (fire ' + fireNo + ' of ' + MAX_FIRES + ' this load)',
+                        step: 'boot-stall', before: JSON.stringify(before).slice(0, 1500), after: JSON.stringify(after), renderError: renderError
+                    });
+                    console.warn('[aqari] boot stall recovered', fireNo, before, after, renderError);
+                } catch (e) {}
+            }, 800);
+        } catch (e) {}
+    }, 3000);
+})();
+
 // خليناها var عشان تشتغل في كل الملفات التانية
-var notifSound = new Audio('https://assets.mixkit.co/active_storage/sfx/2358/2358-preview.mp3');
+/* كان الصوت بيتعمل عند تحميل الملف، وده كان بيكلّف حوالي 1.4 ثانية في الفتح البارد.
+   بقى بيتعمل أول مرة حد يطلب تشغيله، وwindow.notifSound شغال زي الأول لكل الملفات. */
+var __aqariNotifAudio = null;
+try {
+    Object.defineProperty(window, 'notifSound', {
+        configurable: true,
+        get: function () {
+            if (!__aqariNotifAudio) {
+                try { __aqariNotifAudio = new Audio('https://assets.mixkit.co/active_storage/sfx/2358/2358-preview.mp3'); }
+                catch (e) { __aqariNotifAudio = null; }
+            }
+            return __aqariNotifAudio;
+        }
+    });
+} catch (e) {
+    var notifSound = new Audio('https://assets.mixkit.co/active_storage/sfx/2358/2358-preview.mp3');
+}
 
 // دالة الإشعارات المنبثقة الاحترافية
 window.showToast = (message, type = 'success') => {
@@ -73,9 +157,21 @@ window.cleanToEngNum = (str) => {
                          .replace(/[^0-9.]/g, '');
 };
 
+/* ذاكرة منسّقات: كانت كل نداء بتعمل new Intl.NumberFormat من الأول،
+   وده كان بيتكرر 4 مرات في كل صف جدول. المفتاح = اللغة + الخيارات،
+   فأي نداء بيبعت لغة أو خيارات مختلفة بيفضل صح زي الأول. الناتج زي ما هو بالحرف. */
+var __aqariNumFmtCache = new Map();
+function __aqariNumFmt(locale, options) {
+    var key = String(locale == null ? '' : locale) + '|' + (options ? JSON.stringify(options) : '');
+    var f = __aqariNumFmtCache.get(key);
+    if (!f) { f = new Intl.NumberFormat(locale, options); __aqariNumFmtCache.set(key, f); }
+    return f;
+}
+window.__aqariNumFmt = __aqariNumFmt;
+
 window.formatMoney = (num) => {
     if(!num && num !== 0) return '';
-    return new Intl.NumberFormat('en-US').format(Math.round(num));
+    return __aqariNumFmt('en-US').format(Math.round(num));
 };
 
 window.unformatMoney = (str) => {
@@ -140,7 +236,7 @@ document.addEventListener('keydown', (event) => {
     if (window.__aqariAssistantLoaded) return;
     window.__aqariAssistantLoaded = true;
     var s = document.createElement('script');
-    s.src = 'assistant.js?v=af6e326';
+    s.src = 'assistant.js?v=e1af8e0';
     s.async = true;
     s.onerror = function () { window.__aqariAssistantLoaded = false; };
     document.head.appendChild(s);
@@ -151,7 +247,9 @@ document.addEventListener('keydown', (event) => {
     if (window.__aqariWhatsNewLoader) return;
     window.__aqariWhatsNewLoader = true;
     var s = document.createElement('script');
-    s.src = 'whatsnew.js?v=af6e326';
+    /* الختم بيتحرك مع البناء: الـservice worker بيخدم أي لينك فيه v من الكاش،
+       فختم ثابت كان بيخلّي نسخة قديمة من الملف تتخدم للأبد. */
+    s.src = 'whatsnew.js?v=' + encodeURIComponent(window.__AQARI_BUILD || 'ac614a6');
     s.async = true;
     s.onerror = function () { window.__aqariWhatsNewLoader = false; };
     document.head.appendChild(s);
@@ -162,7 +260,7 @@ document.addEventListener('keydown', (event) => {
     if (window.__aqariUserLimitLoader) return;
     window.__aqariUserLimitLoader = true;
     var s = document.createElement('script');
-    s.src = 'user_limit.js?v=af6e326';
+    s.src = 'user_limit.js?v=e1af8e0';
     s.async = true;
     s.onerror = function () { window.__aqariUserLimitLoader = false; };
     document.head.appendChild(s);
