@@ -9,7 +9,7 @@
 import { db, auth } from './firebase-config.js';
 import { collection, addDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-const LOG_KEY = 'aqari_demo1e387::aqari_boot_log_v1';
+const LOG_KEY = 'aqari_boot_log_v1';
 const MAX_SEND = 6;
 
 if (!window.__techErrorsOn) {
@@ -20,9 +20,28 @@ if (!window.__techErrorsOn) {
 
   let sending = false;
   let sentThisSession = 0;
+  /* المحاولة اللي فشلت ما بتتحولش لـ«اتبعت»: بنسجل عدد المحاولات ووقت المحاولة الجاية
+     (backoff)، والسجل بيفضل محلي وينفع يترفع في flush جاي. بعد 5 محاولات بنبطّل نحاول
+     عليه (عشان ما يلفّش للأبد) وبيفضل ظاهر في شاشة الأخطاء على الجهاز. */
+  const MAX_TRIES = 5;
+  const BACKOFF_MS = [30000, 120000, 300000, 900000, 1800000];
 
   function readLog() { try { const a = JSON.parse(localStorage.getItem(LOG_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-  function writeLog(a) { try { localStorage.setItem(LOG_KEY, JSON.stringify(a.slice(-30))); } catch (e) {} }
+  /* الحلقة المحلية ما ترميش سجل لسه ما اترفعش: بنشيل الأقدم اللي اترفع الأول،
+     والسجلات اللي لسه مش مرفوعة بتفضل لحد سقف أعلى. */
+  function writeLog(a) {
+    try {
+      var keep = Array.isArray(a) ? a.slice() : [];
+      while (keep.length > 30) {
+        var idx = -1;
+        for (var i = 0; i < keep.length; i++) { if (keep[i] && keep[i].sent) { idx = i; break; } }
+        if (idx === -1) break;
+        keep.splice(idx, 1);
+      }
+      if (keep.length > 80) keep = keep.slice(-80);
+      localStorage.setItem(LOG_KEY, JSON.stringify(keep));
+    } catch (e) {}
+  }
 
   // نوع المشكلة المحلي → تصنيف من قاموس الشروح (عشان تظهر في شاشة الأخطاء بشرح مفهوم)
   function catOf(rec) {
@@ -48,11 +67,15 @@ if (!window.__techErrorsOn) {
         const r = all[i];
         if (!r || r.sent) continue;
         if (sentThisSession >= MAX_SEND) break;
+        const tries = Number(r.tries || 0);
+        if (tries >= MAX_TRIES) continue;
+        if (r.nextAt && Date.now() < Number(r.nextAt)) continue;
         const cat = catOf(r);
         /* في سجلات البطء حقل screen بيشيل اسم الدالة والمدة (renderTable_1780) بدل اسم الصفحة،
            عشان شاشة الأخطاء تقدر تقول الرقم بالظبط. */
         const perf = (cat === 'SLOW');
-        const payload = {
+        /* الحقول الخمسة المسموح بيها في القواعد دلوقتي. */
+        const base = {
           code: EX ? EX.broadOf(cat) : 'UNKNOWN',
           screen: perf ? String(r.step || 'perf').slice(0, 40)
                 : (EX ? EX.screenOf(r.page || 'index.html', 0) : String(r.page || 'index.html').slice(0, 40)),
@@ -60,21 +83,44 @@ if (!window.__techErrorsOn) {
           at: r.t || new Date().toISOString(),
           uid: u.uid
         };
-        /* منع التكرار بين التابات: كل سجل له مفتاح ثابت (وقت + نوع) بنحجزه في localStorage
-           قبل أي شبكة، فلو تاب تاني حاول يرفع نفس السجل بيلاقيه محجوز ويتخطاه.
-           قبل كده نفس السجل اترفع ٣ مرات لأن كل تاب رفعه قبل ما علامة sent تتخزن. */
-        const sid = 'aqari_demo1e387::aqari_te_sent_' + String(r.t || '') + '_' + String(r.kind || '').slice(0, 20);
+        /* الحقول التشخيصية: بتروح بس لو القواعد سمحت بيها. بنجرّب الأول بالحقول الكاملة،
+           ولو اترفضت بنرجع للحقول الخمسة — فلما القواعد تتوسّع، البيانات بتبدأ توصل لوحدها
+           من غير أي نشر جديد. */
+        const full = Object.assign({}, base, {
+          kind: String(r.kind || '').slice(0, 24),
+          step: String(r.step || '').slice(0, 60),
+          msg: String(r.msg || '').slice(0, 300),
+          vis: String(r.vis || '').slice(0, 12),
+          elapsed: (r.elapsed == null ? null : Number(r.elapsed))
+        });
+        /* منع التكرار بين التابات: مفتاح ثابت (وقت + نوع). بنحجزه بعد النجاح بس،
+           عشان الفشل ما يقفلش السجل على التاب التانية. */
+        const sid = 'aqari_te_sent_' + String(r.t || '') + '_' + String(r.kind || '').slice(0, 20);
         try {
           if (localStorage.getItem(sid)) { r.sent = true; changed = true; continue; }
-          localStorage.setItem(sid, '1');
         } catch (e) {}
-        r.sent = true;
-        changed = true;
-        writeLog(all); // بنثبت العلامة قبل الشبكة عشان التابات التانية تشوفها فورًا
-        try {
-          await addDoc(collection(db, 'tech_errors'), payload);
+        /* الحقول التشخيصية مش مفتوحة في القواعد لحد دلوقتي، فكل محاولة بالحقول الكاملة
+           كانت بتضيف permission-denied في الكونسول. العلم ده مقفول افتراضيًا:
+           بنبعت الخمسة حقول على طول، ولما القواعد تتوسّع بيتفتح بسطر واحد. */
+        const ALLOW_DIAG = (window.__AQARI_TECH_FULL === true);
+        let ok = false;
+        if (ALLOW_DIAG) {
+          try { await addDoc(collection(db, 'tech_errors'), full); ok = true; } catch (e1) { ok = false; }
+        }
+        if (!ok) {
+          try { await addDoc(collection(db, 'tech_errors'), base); ok = true; } catch (e2) { ok = false; }
+        }
+        if (ok) {
+          r.sent = true;
+          delete r.tries; delete r.nextAt;
+          try { localStorage.setItem(sid, '1'); } catch (e) {}
           sentThisSession++;
-        } catch (e) { /* القواعد رفضت أو الشبكة وقعت: بنعلّم إنه اتحاول ومش بنعيد لانهائي */ }
+        } else {
+          r.tries = tries + 1;
+          r.nextAt = Date.now() + BACKOFF_MS[Math.min(tries, BACKOFF_MS.length - 1)];
+        }
+        changed = true;
+        writeLog(all);
       }
       if (changed) writeLog(all);
     } finally { sending = false; }
@@ -85,4 +131,3 @@ if (!window.__techErrorsOn) {
   setInterval(function () { if (document.visibilityState === 'visible') flush(); }, 120000);
   setTimeout(flush, 6000);
 }
-

@@ -53,7 +53,7 @@ const mapStatus = (raw) => {
 
 // ---------- التيمبلت ----------
 window.downloadBuildingExcelTemplate = () => {
-    if (typeof XLSX === 'undefined') return alert('مكتبة الإكسيل غير محملة حالياً.');
+    if (typeof XLSX === 'undefined') return window.__aqLibNeeded('xlsx');
     const headers = [COLS.map(c => c.h)];
     const sample = [
         ['201 ب', 'A101', 'إداري', 'الأول', '', 64, 1344000, 21000, 75000, '', 'نصف تشطيب', 'ناصية', '', 'متاح'],
@@ -492,6 +492,7 @@ const renderGrid = () => {
 
 const handleFile = (e) => {
     if (!adminOnly()) return;
+    if (typeof XLSX === 'undefined') { window.__aqLibNeeded('xlsx'); if (e && e.target) e.target.value = ''; return; }
     const f = e.target.files && e.target.files[0]; if (!f) return;
     const rd = new FileReader();
     rd.onload = (ev) => {
@@ -539,7 +540,7 @@ const liveIO = {
     }
 };
 const getIO = () => window.__biIO || liveIO;
-const clearCaches = () => { try { Object.keys(localStorage).forEach(k => { if (k.indexOf('aqari_demo1e387::aqari_fcache_v3_col:properties') === 0 || k.indexOf('aqari_demo1e387::aqari_sold_booked_cache_') === 0) localStorage.removeItem(k); }); } catch (_) {} };
+const clearCaches = () => { try { Object.keys(localStorage).forEach(k => { if (k.indexOf('aqari_fcache_v3_col:properties') === 0 || k.indexOf('aqari_sold_booked_cache_') === 0) localStorage.removeItem(k); }); } catch (_) {} };
 const W = (v) => { if (typeof window.salesImportWritableImage !== 'function') throw new Error('salesImportWritableImage غير متاحة'); return window.salesImportWritableImage(v); };
 
 // قراءة طازجة من السيرفر لفحص التكرار والدمج (قراءة واحدة لمجموعة properties)
@@ -602,6 +603,7 @@ const runPreview = async (rows, defaultBuilding, source) => {
     body.querySelector('#biBack').onclick = () => { window.openBuildingImport(); if (source === 'grid') { document.getElementById('biGridBtn').click(); } };
     const rejBtn = body.querySelector('#biRej');
     if (rejBtn) rejBtn.onclick = () => {
+        if (typeof XLSX === 'undefined') return window.__aqLibNeeded('xlsx');
         const rj = results.filter(r => r.state === 'reject');
         const aoa = [['صف', 'العمارة', 'الكود', 'السبب'], ...rj.map(r => [r.n, r.view.building, r.view.code, r.reasons.join(' | ')])];
         const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'المرفوضات'); XLSX.writeFile(wb, 'مرفوضات_إضافة_عمارة.xlsx');
