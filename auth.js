@@ -217,6 +217,23 @@ const __handleAuthState = async (user) => {
     if (window.isRegisteringProcess) return;
 
     if (user) {
+        /* 2026-12-16: onAuthStateChanged fires more than once per sign-in, and each firing used to run
+           this whole function again - a server read of the user document, a roles read and six renders.
+           Two flags, not one: BUSY is set here and always cleared in the finally below, DONE is set only
+           on the last line of the successful path. That distinction matters because this function
+           swallows most of its own failures - the roles read catches its own timeout and carries on -
+           so a single flag set at the top would leave a signed-in user with a half-built page and no
+           retry for the life of the tab. With DONE only set at the end, a partial init leaves both
+           flags clear and the next auth event tries again, which is what happens today. */
+        if (window.__aqariAuthInitDone === user.uid) { window.__aqariInitSkipped = (window.__aqariInitSkipped || 0) + 1; return; }
+        if (window.__aqariAuthInitBusy === user.uid) { window.__aqariInitSkipped = (window.__aqariInitSkipped || 0) + 1; return; }
+        window.__aqariAuthInitBusy = user.uid;
+        window.__aqariInitCount = (window.__aqariInitCount || 0) + 1;
+        /* set by the roles catch below: a roles read that timed out still lets the page finish, but it
+           must not count as a completed initialisation, or the page is left with no permissions and no
+           retry for the life of the tab. */
+        var __rolesLoadFailed = false;
+        try {
         window.loggedInUserDocId = user.uid;
         window.__aqariAuthReady = true;
         if (window.__aqariStep) window.__aqariStep('auth-state', 'signed-in');
@@ -334,10 +351,8 @@ const __handleAuthState = async (user) => {
             const nameModal = document.getElementById('nameSetupModal');
             if(nameModal) nameModal.style.display = 'flex';
         }
-        if (rtdb) { // demo: no Realtime Database in the demo project
-            set(ref(rtdb, 'status/' + user.uid), { email: user.email || user.phoneNumber || 'unknown', online: true });
-            onDisconnect(ref(rtdb, 'status/' + user.uid)).remove();
-        }
+        set(ref(rtdb, 'status/' + user.uid), { email: user.email || user.phoneNumber || 'unknown', online: true });
+        onDisconnect(ref(rtdb, 'status/' + user.uid)).remove();
         
         const loginSec = document.getElementById('loginSection');
         if(loginSec) {
@@ -370,6 +385,7 @@ const __handleAuthState = async (user) => {
             const rolesSnap = await withTimeout(getDocs(collection(db, 'roles')), 8000, 'roles');
             window.rolesStore = rolesSnap.docs.map(d => ({id: d.id, ...d.data()}));
         } catch (rolesErr) {
+            __rolesLoadFailed = true;
             console.warn('Roles load failed; keeping current permissions', rolesErr);
             if (window.__aqariLog) window.__aqariLog('ROLES_LOAD_FAILED', { msg: String((rolesErr && rolesErr.message) || rolesErr), step: 'permissions' });
         }
@@ -406,7 +422,11 @@ const __handleAuthState = async (user) => {
         } catch (e) {}
 
         if(typeof initAppListeners === 'function') void initAppListeners();
+        if (!__rolesLoadFailed) window.__aqariAuthInitDone = user.uid;
+        } finally { window.__aqariAuthInitBusy = null; }
     } else {
+        window.__aqariAuthInitDone = null;
+        window.__aqariAuthInitBusy = null;
         const loginSec = document.getElementById('loginSection');
         if(loginSec) {
             loginSec.classList.remove('hidden');
@@ -425,6 +445,8 @@ onAuthStateChanged(auth, (user) => {
     Promise.resolve()
         .then(() => __handleAuthState(user))
         .catch((authErr) => {
+            window.__aqariAuthInitDone = null;
+            window.__aqariAuthInitBusy = null;
             console.error('Auth handler failed', authErr);
             try { window.__authLastError = String((authErr && authErr.code) || (authErr && authErr.message) || authErr).slice(0, 200); } catch (_) {}
             try { if (window.__aqariLog) window.__aqariLog('AUTH_HANDLER_FAILED', { msg: window.__authLastError, step: 'auth-state' }); } catch (_) {}
@@ -437,6 +459,17 @@ onAuthStateChanged(auth, (user) => {
 });
 
 window.applyPermissionsToUI = () => {
+    /* Called from the post-auth path, the roles listener and the role editor. A call that arrives while
+       one is running is not dropped - it sets a dirty flag and the running call re-runs itself once at
+       the end of its render chain. Dropping it would lose a role change that landed mid-run, because
+       the running call read its stores at its own start. */
+    if (window.__applyPermBusy) { window.__applyPermDirty = true; return; }
+    window.__applyPermBusy = true;
+    var __permChained = false;
+    /* Safety net, not a lock release: if the body throws before it reaches the chain below, the lock is
+       freed on the next task instead of stranding every later call. On the normal path the chain has
+       already been queued by then and this does nothing. */
+    setTimeout(function () { if (!__permChained) window.__applyPermBusy = false; }, 0);
     const basePermissions = {
         canAddProp: false,
         canEditProp: false,
@@ -784,12 +817,39 @@ window.applyPermissionsToUI = () => {
     })();
     document.getElementById('quickFinanceBtn')?.classList.toggle('hidden', !(window.myPermissions.canManageExpenses || window.myPermissions.canManageCollections || window.myPermissions.canManageCommissions));
 
-    if (typeof window.renderTable === 'function') window.renderTable();
-    if (typeof window.renderResale === 'function') window.renderResale();
-    if (typeof window.updateTabReorderButtonVisibility === 'function') window.updateTabReorderButtonVisibility();
-    if (window.myPermissions.canManageContracts && typeof window.renderContractsTab === 'function') window.renderContractsTab();
-    if (window.myPermissions.canViewAnalytics && typeof window.renderAnalyticsTab === 'function') window.renderAnalyticsTab();
-    if (window.myPermissions.canManageCustomers && typeof window.renderCustomersTab === 'function') window.renderCustomersTab();
+    /* 2026-12-16: these six used to fire bare, so two calls to this function interleaved their renders
+       and the same function could appear twice on one stack. They now run in the same order through one
+       chain, each waiting for the one before, each with its own try/catch so one failure cannot stop the
+       rest, and nothing moved to a timer, so what the user sees does not change.
+       Note on the first one: renderTable is the debounced scheduler (inventory.js:661), not the render
+       itself, so queueing it does not serialise the table - it sets a 250 ms timer and the table still
+       renders outside this chain. It stays in the chain only so its scheduling keeps the same order. */
+    window.__aqariRenderRuns = window.__aqariRenderRuns || {};
+    var __chain = window.__aqariRenderChain || (window.__aqariRenderChain = Promise.resolve());
+    function __queue(name, fn) {
+        __chain = __chain.then(function () {
+            try { fn(); window.__aqariRenderRuns[name] = (window.__aqariRenderRuns[name] || 0) + 1; }
+            catch (e) { try { if (window.__aqariLog) window.__aqariLog('RENDER_FAILED', { msg: name + ': ' + String((e && e.message) || e), step: 'render' }); } catch (_) {} }
+        });
+        return __chain;
+    }
+    if (typeof window.renderTable === 'function') __queue('renderTable', function () { window.renderTable(); });
+    if (typeof window.renderResale === 'function') __queue('renderResale', function () { window.renderResale(); });
+    if (typeof window.updateTabReorderButtonVisibility === 'function') __queue('updateTabReorderButtonVisibility', function () { window.updateTabReorderButtonVisibility(); });
+    if (window.myPermissions.canManageContracts && typeof window.renderContractsTab === 'function') __queue('renderContractsTab', function () { window.renderContractsTab(); });
+    if (window.myPermissions.canViewAnalytics && typeof window.renderAnalyticsTab === 'function') __queue('renderAnalyticsTab', function () { window.renderAnalyticsTab(); });
+    if (window.myPermissions.canManageCustomers && typeof window.renderCustomersTab === 'function') __queue('renderCustomersTab', function () { window.renderCustomersTab(); });
+    /* release the lock at the end of this chain, re-run once if a call arrived mid-run, and reset the
+       chain so it does not accumulate six closures per call for the life of the page */
+    __permChained = true;
+    window.__aqariRenderChain = __chain.then(function () {
+        window.__aqariRenderChain = null;
+        window.__applyPermBusy = false;
+        if (window.__applyPermDirty) { window.__applyPermDirty = false; window.applyPermissionsToUI(); }
+    }).catch(function () {
+        window.__aqariRenderChain = null;
+        window.__applyPermBusy = false;
+    });
 };
 
 async function initAppListeners() {
@@ -1270,7 +1330,7 @@ async function initAppListeners() {
         window.firstLoad = false;
     });
     
-    if (rtdb) onValue(ref(rtdb, 'status'), (snap) => { 
+    onValue(ref(rtdb, 'status'), (snap) => { 
         window.onlineUsers = snap.val() || {}; 
         if((window.myPermissions?.canManageTeams || window.myPermissions?.canManageUsers || window.myPermissions?.isTeamLeader) && typeof window.renderUnifiedUserList === 'function') window.renderUnifiedUserList(); 
     });
@@ -1551,32 +1611,4 @@ window.handleRegisterSubmit = async (e) => {
 };
 
 window.logout = () => signOut(auth).then(() => { window.isListenersAttached = false; location.reload(); });
-
-
-/* ---- demo only: one-click sign-in (the demo copy has no signup and no real users) ----
-   Fills the demo accounts and adds three buttons under the login form. Nothing else changes. */
-(function () {
-    var PASS = 'AqariDemo2026';
-    var ROLES = [['demo@aqari.app', 'ادخل كمدير'], ['hazem.demo@aqari.app', 'ادخل كمحاسب'], ['ahmed.demo@aqari.app', 'ادخل كمبيعات']];
-    function setv(el, v) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
-    function prefill() {
-        var e = document.getElementById('loginEmail'), p = document.getElementById('loginPass');
-        if (!e || !p || document.getElementById('demoEnterRow')) return;
-        var sub = e.form && e.form.querySelector('button[type=submit]');
-        if (!sub) return;
-        setv(e, ROLES[0][0]); setv(p, PASS);
-        var row = document.createElement('div'); row.id = 'demoEnterRow';
-        row.style.cssText = 'display:flex;gap:6px;margin-bottom:8px;direction:rtl';
-        ROLES.forEach(function (r, i) {
-            var b = document.createElement('button'); b.type = 'button'; b.id = 'demoRoleBtn' + i; b.textContent = r[1];
-            b.title = 'يملا بيانات الحساب التجريبي ويدخل مباشرة';
-            b.style.cssText = 'flex:1;padding:9px 6px;border-radius:10px;font-weight:700;font-size:12px;cursor:pointer;border:1px solid #4f6f8f;' + (i === 0 ? 'background:#4f6f8f;color:#fff' : 'background:#f1efe9;color:#3b3a36');
-            b.onclick = function () { setv(e, r[0]); setv(p, PASS); sub.click(); };
-            row.appendChild(b);
-        });
-        sub.parentNode.insertBefore(row, sub);
-    }
-    new MutationObserver(prefill).observe(document.documentElement, { childList: true, subtree: true });
-    prefill();
-})();
 

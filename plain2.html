@@ -2066,10 +2066,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     /* بوابة العميل: مفيش تحميل لموديولات التطبيق. الكشف بيقرأ مستنده لوحده. */
     if (window.__AQARI_PORTAL) return;
     var B = window.__AQARI_BUILD || '1';
+    /* ختم خاص لملف واحد لما يتغير لوحده من غير ما البيلد كله يتحرك: auth.js هنا متحدث
+       (إصلاح الدخول المتكرر) فلازم المتصفح مايجيبش النسخة القديمة من الكاش. */
+    var XTRA = { 'auth.js': 'a' };
     ['auth.js', 'admin.js', 'finance.js', 'features.js'].forEach(function (f) {
         var s = document.createElement('script');
         s.type = 'module';
-        s.src = f + '?v=' + encodeURIComponent(B);
+        s.src = f + '?v=' + encodeURIComponent(B + (XTRA[f] || ''));
         document.head.appendChild(s);
     });
 })();
