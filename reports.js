@@ -762,7 +762,7 @@ window.updateReportData = () => {
                 <td class="p-3 font-bold">
                     <span class="flex items-center justify-center gap-1 text-[13px]">
                         ${p.salesName || '-'}
-                        ${(role === 'admin') ? `<button onclick="window.editSalesNameByAdmin(${window.escapeHtml(JSON.stringify(String((p.id) ?? '')))}, ${window.escapeHtml(JSON.stringify(String((p.salesName) ?? '')))})" class="text-[10px] bg-slate-100 dark:bg-slate-800 p-1 rounded hover:bg-slate-200 transition" title="تعديل اسم السيلز">✏️</button>` : ''}
+                        ${(role === 'admin' || (perms && perms.canEditProp)) ? `<button onclick="window.editSalesNameByAdmin(${window.escapeHtml(JSON.stringify(String((p.id) ?? '')))}, ${window.escapeHtml(JSON.stringify(String((p.salesName) ?? '')))})" class="text-[10px] bg-slate-100 dark:bg-slate-800 p-1 rounded hover:bg-slate-200 transition" title="تعديل اسم السيلز">✏️</button>` : ''}
                     </span>
                     <span class="text-[10px] text-slate-400 block font-bold">(${window.resolveDealTeamLabel(p)})</span>
                     ${sharedActionBtn}
@@ -831,24 +831,6 @@ window.updateReportData = () => {
 };
 
 window.updateAnalyticsChart = (monthlyAgg) => {
-    if (typeof Chart === 'undefined') {
-        const tok = window.__chartReq = (window.__chartReq || 0) + 1;
-        return window.__aqLibNeeded('chart', {
-            onReady: () => window.updateAnalyticsChart(monthlyAgg),
-            // نفس بوابة تقرير المبيعات في reports.js:470 (canViewSalesReports أو قائد فريق غير أدمن)،
-            // بدون شرط ظهور التبويب: الرسم على canvas مخفي مسموح زي السلوك الحالي.
-            isStillCurrent: () => {
-                const c = document.getElementById('salesAnalyticsChart');
-                const p = window.myPermissions || {};
-                if (!c || !c.isConnected) return false;
-                // التقرير ممكن يفضل في الصفحة بعد قفله: لو الرسم جوه نافذة التقرير لازم تكون مفتوحة
-                const host = c.closest('#adminReportModal');
-                if (host && host.style.display !== 'flex') return false;
-                const allowed = !!p.canViewSalesReports || (!!p.isTeamLeader && window.currentUserRole !== 'admin');
-                return window.__chartReq === tok && allowed;
-            }
-        });
-    }
     const ctx = document.getElementById('salesAnalyticsChart');
     if(!ctx) return;
 
@@ -1084,13 +1066,6 @@ window.currentEditSaleAgentPropId = null;
 window.activeAgentSearchTarget = 'primary';
 
 window.openSmartEditSalesAgentModal = (propId, currentSalesName = '') => {
-    /* تعديل اسم السيلز على وحدة مباعة بيعيد توزيع العمولة والتارجت بين الناس: للأدمن بس.
-       الصلاحية العادية (canEditProp) مش كفاية هنا. */
-    if (window.currentUserRole !== 'admin') {
-        var _mn = 'تعديل اسم السيلز على وحدة مباعة للأدمن فقط.';
-        if (window.showToast) window.showToast(_mn, 'error'); else alert(_mn);
-        return;
-    }
     window.currentEditSaleAgentPropId = propId;
     const prop = (window.dataStore || []).find(p => p.id === propId) || {};
     const rawSales = currentSalesName || prop.salesName || '';
@@ -1169,12 +1144,6 @@ window.selectEditSaleAgent = (agentName) => {
 };
 
 window.saveEditedSalesNameByAdmin = async () => {
-    /* نفس السبب: الحفظ بيكتب salesName و agentName والتارجت وتوزيع العمولة على الوحدة */
-    if (window.currentUserRole !== 'admin') {
-        var _ms = 'حفظ تعديل اسم السيلز للأدمن فقط.';
-        if (window.showToast) window.showToast(_ms, 'error'); else alert(_ms);
-        return;
-    }
     const propId = window.currentEditSaleAgentPropId;
     if (!propId) return;
 

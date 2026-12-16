@@ -178,8 +178,82 @@
     return { title: o.title || '', rows: rows, kind: kind, merges: o.merges || [], freeze: o.freeze !== false, sheet: o.sheet || o.title };
   }
 
+
+  // ---------- قوالب الإدخال (تيمبلت): تنسيق بس، نفس الأعمدة ونفس ترتيبها ----------
+  var T_TITLE = 'FF16404D', T_HEAD = 'FF1F4E5F', T_LINE = 'FFC9D2D8', T_EX = 'FFFAF7EE', T_INK = 'FF1B2A30';
+
+  function templateBook(EJ, o) {
+    var wb = new EJ.Workbook(); wb.views = [{ rightToLeft: true }];
+    var n = o.head.length;
+    var ws = wb.addWorksheet(o.sheet || 'البيانات', {
+      views: [{ rightToLeft: true, state: 'frozen', ySplit: 3, showGridLines: false }],
+      pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 }
+    });
+    ws.columns = o.head.map(function (h, i) { return { width: (o.widths && o.widths[i]) || 14 }; });
+    var thin = { style: 'thin', color: { argb: T_LINE } };
+    var box = { top: thin, left: thin, bottom: thin, right: thin };
+    var rtl = { horizontal: 'right', vertical: 'middle', readingOrder: 'rtl' };
+
+    ws.mergeCells(1, 1, 1, n);
+    ws.getRow(1).height = 34;
+    var tc = ws.getCell(1, 1); tc.value = o.title || '';
+    tc.font = { name: 'Arial', size: 15, bold: true, color: { argb: T_TITLE } };
+    tc.alignment = rtl;
+
+    ws.mergeCells(2, 1, 2, n);
+    ws.getRow(2).height = 22;
+    var sc = ws.getCell(2, 1); sc.value = o.subtitle || '';
+    sc.font = { name: 'Arial', size: 10, color: { argb: 'FF6B7280' } };
+    sc.alignment = rtl;
+
+    var hr = ws.getRow(3); hr.height = 36;
+    o.head.forEach(function (h, i) {
+      var c = hr.getCell(i + 1); c.value = h;
+      c.font = { name: 'Arial', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: T_HEAD } };
+      c.alignment = { horizontal: 'center', vertical: 'middle', readingOrder: 'rtl', wrapText: true };
+      c.border = box;
+    });
+
+    (o.rows || []).forEach(function (r, ri) {
+      var row = ws.getRow(4 + ri); row.height = 22;
+      for (var i = 0; i < n; i++) {
+        var c = row.getCell(i + 1);
+        var v = r[i];
+        c.value = (v === '' || v == null) ? null : v;
+        c.font = { name: 'Arial', size: 11, italic: true, color: { argb: T_INK } };
+        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: T_EX } };
+        c.border = box;
+        var money = !!(o.money && o.money.indexOf(i) >= 0);
+        if (money) c.numFmt = '#,##0';
+        c.alignment = money ? { horizontal: 'center', vertical: 'middle', readingOrder: 'rtl' } : rtl;
+      }
+    });
+
+    if (o.help && o.help.length) {
+      var hs = wb.addWorksheet(o.helpName || 'تعليمات', { views: [{ rightToLeft: true, showGridLines: false }] });
+      hs.getColumn(1).width = 104;
+      var hc = hs.getCell(1, 1); hc.value = (o.title || '') + ' — تعليمات';
+      hc.font = { name: 'Arial', size: 14, bold: true, color: { argb: T_TITLE } };
+      hs.getRow(1).height = 30;
+      o.help.forEach(function (line, i) {
+        var c = hs.getCell(i + 3, 1); c.value = line;
+        c.font = { name: 'Arial', size: 11, color: { argb: T_INK } };
+        c.alignment = { wrapText: true, horizontal: 'right', vertical: 'top', readingOrder: 'rtl' };
+        hs.getRow(i + 3).height = Math.max(18, Math.ceil(String(line).length / 86) * 16 + 6);
+      });
+    }
+    return wb;
+  }
+
+  function templateDownload(o, fname) {
+    return load().then(function (EJ) { return templateBook(EJ, o).xlsx.writeBuffer(); })
+      .then(function (buf) { root.XlStyle.saveBuffer(buf, fname); return buf; });
+  }
+
   root.XlStyle = {
     load: load, fromTable: fromTable, fromRows: fromRows, download: download, build: build, addSheet: addSheet,
+    saveBuffer: save, template: templateDownload, templateBook: templateBook,
     tableExport: function (table, fname, opts) { return download(fromTable(table, opts), fname); }
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

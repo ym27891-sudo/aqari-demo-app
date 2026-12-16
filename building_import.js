@@ -53,7 +53,7 @@ const mapStatus = (raw) => {
 
 // ---------- التيمبلت ----------
 window.downloadBuildingExcelTemplate = () => {
-    if (typeof XLSX === 'undefined') return window.__aqLibNeeded('xlsx');
+    if (typeof XLSX === 'undefined') return alert('مكتبة الإكسيل غير محملة حالياً.');
     const headers = [COLS.map(c => c.h)];
     const sample = [
         ['201 ب', 'A101', 'إداري', 'الأول', '', 64, 1344000, 21000, 75000, '', 'نصف تشطيب', 'ناصية', '', 'متاح'],
@@ -492,7 +492,6 @@ const renderGrid = () => {
 
 const handleFile = (e) => {
     if (!adminOnly()) return;
-    if (typeof XLSX === 'undefined') { window.__aqLibNeeded('xlsx'); if (e && e.target) e.target.value = ''; return; }
     const f = e.target.files && e.target.files[0]; if (!f) return;
     const rd = new FileReader();
     rd.onload = (ev) => {
@@ -603,7 +602,6 @@ const runPreview = async (rows, defaultBuilding, source) => {
     body.querySelector('#biBack').onclick = () => { window.openBuildingImport(); if (source === 'grid') { document.getElementById('biGridBtn').click(); } };
     const rejBtn = body.querySelector('#biRej');
     if (rejBtn) rejBtn.onclick = () => {
-        if (typeof XLSX === 'undefined') return window.__aqLibNeeded('xlsx');
         const rj = results.filter(r => r.state === 'reject');
         const aoa = [['صف', 'العمارة', 'الكود', 'السبب'], ...rj.map(r => [r.n, r.view.building, r.view.code, r.reasons.join(' | ')])];
         const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'المرفوضات'); XLSX.writeFile(wb, 'مرفوضات_إضافة_عمارة.xlsx');

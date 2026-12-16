@@ -13,11 +13,7 @@ const COLS = [['indirect', 'بروكر خارجي (غير مباشر)'], ['compa
 const MGMT = ['salesmgr', 'opsmgr', 'admin', 'hr'];
 const ui = { roster: {}, year: new Date().getFullYear(), months: new Set(), q: '', sel: new Set(), cur: null, view: 'list', picker: false, price: 1000000, draft: null, msg: '', msgBad: false, printHtml: '' };
 const soldDate = (p) => String(p.statusDate || p.date || p.saleDate || '').slice(0, 10);
-/* بوابة البيعة في تبويب العمولات: نفس بوابة تقرير العمولات في المالية (finance_app.js) وكشف حساب الموظف —
-   مبيعة مرحّلة القيد أو مبيعة ليها تاريخ بيع. القيد مش شرط (قرار ١٠ ديسمبر). قبل كده كان الشرط salePostedAt
-   لوحده، ومفيش أي مكان في التطبيق بيكتب salePostedAt غير ترحيل القيد في الدفاتر، فالتبويب كان بيفضل فاضي. */
-const soldGate = (p) => !!(p.salePostedAt || p.statusDate || p.saleDate || p.contractDate || p.priceAtSale);
-const props = () => (typeof globalThis.__opsGetProps === 'function' ? globalThis.__opsGetProps() : []).filter((p) => p.status === 'تم البيع' && soldGate(p) && p.commissionSource !== 'board'); // board-owned sales (exact commissionSource 'board') are hidden from this commission tab, list, selection and printing only. Target-only and every other type stay. Nothing is deleted or changed in the sales data.
+const props = () => (typeof globalThis.__opsGetProps === 'function' ? globalThis.__opsGetProps() : []).filter((p) => p.status === 'تم البيع' && !!p.salePostedAt && p.commissionSource !== 'board'); // board-owned sales (exact commissionSource 'board') are hidden from this commission tab, list, selection and printing only. Target-only and every other type stay. Nothing is deleted or changed in the sales data.
 const isCalc = (p) => !!(p.commissionSource && soldDate(p));
 const canEditBrokerAll = () => !!globalThis.__opsBrokerEditAll;
 const latest = () => { const v = state().versions; return v[v.length - 1]; };
@@ -596,6 +592,5 @@ globalThis.opsExcelContext = async () => {
   XLSX.utils.book_append_sheet(wb, ws1, 'العمولات'); XLSX.utils.book_append_sheet(wb, ws2, 'المستفيدون');
   XLSX.writeFile(wb, fname);
 };
-
 
 
