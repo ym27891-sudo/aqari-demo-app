@@ -19,7 +19,7 @@
    بيشتغل قبل أي ملف تاني، ويسجل خطوات الإقلاع وأي تعليق أو خطأ حتى قبل تسجيل الدخول،
    عشان شاشة المشكلة تعرض السبب الحقيقي بدل "no logged error". مفيش أي قراءة أو كتابة على السيرفر هنا. */
 (function () {
-    var LOG_KEY = 'aqari_boot_log_v1', MAX = 30;
+    var LOG_KEY = 'aqari_demo1e387::aqari_boot_log_v1', MAX = 30;
     window.__aqariBootSteps = [];
     /* عدّاد خطوات الإقلاع في شاشة التحميل: بيعرض الخطوة الحالية ورقمها من الإجمالي
        عشان المستخدم يشوف إن النظام شغال مش واقف. نص بس، مفيش تغيير في منطق التحميل. */
@@ -113,7 +113,7 @@
        على طول، ومرة عند الإقلاع كمان لو موجودة من نسخة قديمة. مش بنستنى الحذف ومش بنعطّل أي حاجة. */
     function dropProbeDb() {
         try {
-            var q = indexedDB.deleteDatabase('aqari_idb_probe');
+            var q = indexedDB.deleteDatabase('aqari_demo1e387::aqari_idb_probe');
             q.onerror = function () {};
             q.onblocked = function () {};
             q.onsuccess = function () {};
@@ -123,7 +123,7 @@
     try {
         if (indexedDB.databases) {
             indexedDB.databases().then(function (a) {
-                (a || []).forEach(function (d) { if (d && d.name === 'aqari_idb_probe') dropProbeDb(); });
+                (a || []).forEach(function (d) { if (d && d.name === 'aqari_demo1e387::aqari_idb_probe') dropProbeDb(); });
             }).catch(function () {});
         }
     } catch (e) {}
@@ -148,7 +148,7 @@
         }
     }, 8000);
     window.__aqariProbeDb = probe;
-    window.__aqariIDB = probe('aqari_idb_probe', 2500).then(function (s) {
+    window.__aqariIDB = probe('aqari_demo1e387::aqari_idb_probe', 2500).then(function (s) {
         window.__AQARI_STORAGE_STATE = s;
         window.__aqariStep('idb-probe', s);
         if (s !== 'ok') window.__aqariLog('IDB_UNAVAILABLE', { msg: 'تخزين المتصفح مش متاح: ' + s, step: 'storage', idb: s });
@@ -360,9 +360,9 @@
    Nothing here changes what the app renders. */
 window.__AQARI_INSTR = 'INSTR-20261216i';
 (function () {
-    var KEY = 'aqari_instr_i_v1', CAP = 220, SEQ = 0, wraps = {};
-    var KEY_LONG = 'aqari_instr_i_long_v1', KEY_GUARD = 'aqari_instr_i_guard_v1', KEY_HTML = 'aqari_instr_i_html_v1';
-    var KEY_TIMER = 'aqari_instr_i_timer_v1', KEY_BEAT = 'aqari_instr_i_beat_v1';
+    var KEY = 'aqari_demo1e387::aqari_instr_i_v1', CAP = 220, SEQ = 0, wraps = {};
+    var KEY_LONG = 'aqari_demo1e387::aqari_instr_i_long_v1', KEY_GUARD = 'aqari_demo1e387::aqari_instr_i_guard_v1', KEY_HTML = 'aqari_demo1e387::aqari_instr_i_html_v1';
+    var KEY_TIMER = 'aqari_demo1e387::aqari_instr_i_timer_v1', KEY_BEAT = 'aqari_demo1e387::aqari_instr_i_beat_v1';
     var CAP_LONG = 30, CAP_GUARD = 20, CAP_HTML = 60;
     var T0 = (window.performance && performance.now) ? performance.now() : Date.now();
     function now() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
@@ -392,7 +392,7 @@ window.__AQARI_INSTR = 'INSTR-20261216i';
     window.__aqariInstrFlush = flushGuard;
 
     /* ===== 2. the breadcrumb, now with the caller and the last completed name ===== */
-    var BC_KEY = 'aqari_instr_i_bc', BC_PREV = 'aqari_instr_i_bc_prev';
+    var BC_KEY = 'aqari_demo1e387::aqari_instr_i_bc', BC_PREV = 'aqari_demo1e387::aqari_instr_i_bc_prev';
     var bcCur = '', bcN = 0, bcLastWrite = 0, bcDone = '';
     var STACK = !/[?&]stack=0(&|$)/.test(location.search || '');
     function st4() {
@@ -527,7 +527,7 @@ window.__AQARI_INSTR = 'INSTR-20261216i';
                     (skipApplied[g2 + ':' + SKIPMAP[g2][j]] ? got : miss).push(SKIPMAP[g2][j]);
                 }
             }
-            try { localStorage.setItem('aqari_instr_i_skip', JSON.stringify({ groups: Object.keys(SKIP), found: got, missing: miss, at: Math.round(now() - T0) })); } catch (e) {}
+            try { localStorage.setItem('aqari_demo1e387::aqari_instr_i_skip', JSON.stringify({ groups: Object.keys(SKIP), found: got, missing: miss, at: Math.round(now() - T0) })); } catch (e) {}
             flush({ k: 'SKIPREC', groups: Object.keys(SKIP).join(','), found: got.join(','), missing: miss.join(','), at: Math.round(now() - T0) });
         }
     }
@@ -672,7 +672,7 @@ window.__AQARI_INSTR = 'INSTR-20261216i';
 /* حارس التحديث التلقائي: كل نشر جديد له رقم نسخة في version.json. لو الصفحة المفتوحة أقدم، بتتحدث لوحدها مرة واحدة عند الفتح (بدون مسح كاش)، ولو الصفحة مفتوحة من فترة بتظهر شريط تحديث. */
 window.__AQARI_BUILD = 'c438cfb';
 (function () {
-    var B = window.__AQARI_BUILD, K = 'aqari_build_reload', last = Date.now();
+    var B = window.__AQARI_BUILD, K = 'aqari_demo1e387::aqari_build_reload', last = Date.now();
     /* تحديث تلقائي بس والصفحة زي ما هي: أول لمسة أو أول حرف من المستخدم بتلغي الريلود التلقائي
        وتحوّله لشريط قابل للضغط، عشان ما نضيّعش شغل نصّه (تشييك في الجدول، معاينة استيراد، ترتيب، قراءة ثم كتابة). */
     var touched = false;
@@ -715,9 +715,9 @@ window.__AQARI_BUILD = 'c438cfb';
             /* إعادة تحميل تلقائية مرة واحدة بس، ومن لينك نضيف (من غير _b). لو اللينك جاي من تحديث قبل كده
                منعملش ريلود تاني حتى لو المتصفح رافض يخزن sessionStorage — كده مستحيل يحصل ريلود متكرر. */
             /* جهاز أول مرة يشوف النظام: بنسجّل البناء وبنقف مكاننا، مفيش ريلود أول زيارة. */
-            var seen = null; try { seen = localStorage.getItem('aqari_build_seen'); } catch (e) {}
-            if (!seen) { try { localStorage.setItem('aqari_build_seen', j.build); } catch (e) {} return; }
-            if (seen !== j.build) { try { localStorage.setItem('aqari_build_seen', j.build); } catch (e) {} }
+            var seen = null; try { seen = localStorage.getItem('aqari_demo1e387::aqari_build_seen'); } catch (e) {}
+            if (!seen) { try { localStorage.setItem('aqari_demo1e387::aqari_build_seen', j.build); } catch (e) {} return; }
+            if (seen !== j.build) { try { localStorage.setItem('aqari_demo1e387::aqari_build_seen', j.build); } catch (e) {} }
             /* الريلود التلقائي مرة واحدة لكل بناء، وبس لو الصفحة ما اتلمستش ولسه مفيش حد بيكتب */
             if (auto && !fromUrl && tried !== j.build && !userBusy()) { try { sessionStorage.setItem(K, j.build); } catch (e) {} if (window.__aqariStep) window.__aqariStep('version-reload', j.build); go(j.build); return; }
             /* جربنا ريلود للنسخة دي وبعدنا لسه على القديمة: السيرفر لسه بيوزع، منعملش ريلود تاني ولا نزعج المستخدم */
@@ -737,7 +737,7 @@ window.__AQARI_BUILD = 'c438cfb';
    (لكل تاب على حدة، مش على السيرفر ومش في فايربيز)، وبنرجّعهم بعد ما الصفحة تحمّل.
    مفيش أي قراءة زيادة: الاسترجاع بيستخدم نفس دالة switchAdminTab الموجودة. */
 (function () {
-    var K = 'aqari_screen_v1';
+    var K = 'aqari_demo1e387::aqari_screen_v1';
     var saved = null;
     try { saved = JSON.parse(sessionStorage.getItem(K) || 'null'); } catch (e) { saved = null; }
     if (saved && (!saved.t || Date.now() - saved.t > 1800000)) saved = null;
@@ -795,7 +795,7 @@ window.__AQARI_BUILD = 'c438cfb';
     if (window.__AQARI_FIREWALL_V3_ACTIVE) return;
     window.__AQARI_FIREWALL_V3_ACTIVE = true;
 
-    const RADAR_STORAGE_KEY = 'aqari_radar_persistent_v3';
+    const RADAR_STORAGE_KEY = 'aqari_demo1e387::aqari_radar_persistent_v3';
     const todayStr = new Date().toISOString().split('T')[0];
 
     function loadRadarState() {
@@ -848,7 +848,7 @@ window.__AQARI_BUILD = 'c438cfb';
             const keys = [];
             for (let i = 0; i < localStorage.length; i++) {
                 const k = localStorage.key(i);
-                if (k && (k.startsWith('aqari_fcache_v3_') || k.startsWith('aqari_sold_booked_cache_'))) {
+                if (k && (k.startsWith('aqari_demo1e387::aqari_fcache_v3_') || k.startsWith('aqari_demo1e387::aqari_sold_booked_cache_'))) {
                     keys.push(k);
                 }
             }
@@ -863,9 +863,9 @@ window.__AQARI_BUILD = 'c438cfb';
 import * as realFirestore from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js?real=1";
 export * from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js?real=1";
 
-const CACHE_PREFIX = "aqari_fcache_v3_";
-const STAMP_STORAGE_KEY = "aqari_col_stamps_v3";
-const LAST_DELTA_KEY = "aqari_last_delta_id_v3";
+const CACHE_PREFIX = "aqari_demo1e387::aqari_fcache_v3_";
+const STAMP_STORAGE_KEY = "aqari_demo1e387::aqari_col_stamps_v3";
+const LAST_DELTA_KEY = "aqari_demo1e387::aqari_last_delta_id_v3";
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
 const inflightFetches = new Map();
@@ -1022,9 +1022,9 @@ function readCacheEntry(key, colName) {
    بنستخدمه فوراً عشان الصفحة ترسم من اللي على الجهاز، والقراءة من الشبكة بتحصل بعدها
    وبتحدّث الكاش. الختم (stamp) لو أحدث من الكاش معناه إن فيه تعديل حصل، فبنروح للشبكة زي الأول.
    مفتوح على مجموعة properties بس (هي اللي بتتقرا كاملة عند الإقلاع).
-   للقفل من غير نشر: localStorage.setItem('aqari_swr','0') ثم إعادة تحميل الصفحة. */
+   للقفل من غير نشر: localStorage.setItem('aqari_demo1e387::aqari_swr','0') ثم إعادة تحميل الصفحة. */
 function swrEnabled() {
-    try { if (localStorage.getItem('aqari_swr') === '0') return false; } catch (e) {}
+    try { if (localStorage.getItem('aqari_demo1e387::aqari_swr') === '0') return false; } catch (e) {}
     return window.__AQARI_SWR !== false;
 }
 const SWR_COLS = { properties: true };
@@ -1047,7 +1047,7 @@ function readStaleCacheEntry(key, colName) {
 /* فهرس مفاتيح الكاش: كل مفتاح ووقته وحجمه من الفهرس بس، ومفيش أي قراءة لقيمة مفتاح
    في المسار الساخن. الفهرس بيتحفظ من غير تمشيط، ولو مساحته ما ساعدتش بنشيل الأقدم
    من الفهرس نفسه. سقف إجمالي للكاش عشان ما نرجعش للكوتا تاني. */
-const CACHE_INDEX_KEY = "aqari_fcache_index_v3";
+const CACHE_INDEX_KEY = "aqari_demo1e387::aqari_fcache_index_v3";
 const CACHE_CAP_BYTES = 2500000; // سقف الكاش كله (حروف)؛ الأقدم بيتشال أول ما نعديه
 let __cacheIdx = null;
 let __cacheIdxTotal = 0;
@@ -1324,8 +1324,8 @@ async function fetchAndCacheKey(key, target, meta) {
 /* W1: قايمة المباع/المحجوز المحلية (aqari_sold_booked_cache_v5) كانت بتفضل زي ما هي 6 ساعات ومحدش بيوصلها أي تحديث.
    دلوقتي نفس نبضة التحديثات (settings/globalUpdate) بتصلّح الوحدة المعنية بس جوه القايمة دي: صفر قراءات في الباتش،
    وقراءة واحدة بس لما التحديث يبقى كبير أو لما وحدة جديدة تتباع. بدون أي كتابة على الداتا. */
-const SOLD_LS_KEY = "aqari_sold_booked_cache_v5";
-const SOLD_TS_KEY = "aqari_sold_booked_cache_ts_v5";
+const SOLD_LS_KEY = "aqari_demo1e387::aqari_sold_booked_cache_v5";
+const SOLD_TS_KEY = "aqari_demo1e387::aqari_sold_booked_cache_ts_v5";
 function soldLike(st) { return st === "تم البيع" || st === "تم الحجز"; }
 let soldRenderTimer = null;
 function soldCacheSet(id, docObj) {
@@ -1482,7 +1482,7 @@ async function broadcastDelta(colName, docId, op, patchData = null) {
                 data: patchData ? sanitizeForCache(patchData) : null
             }
         };
-        if (patchData && JSON.stringify(patchData).length > 2048) { deltaPayload.lastDelta.data = null; deltaPayload.lastDelta.op = "reload_doc"; } deltaPayload.lastDeltas = realFirestore.arrayUnion(deltaPayload.lastDelta); const rawAgent = window.currentAgentName || localStorage.getItem("aqari_agent_name") || "جهاز_موظف";
+        if (patchData && JSON.stringify(patchData).length > 2048) { deltaPayload.lastDelta.data = null; deltaPayload.lastDelta.op = "reload_doc"; } deltaPayload.lastDeltas = realFirestore.arrayUnion(deltaPayload.lastDelta); const rawAgent = window.currentAgentName || localStorage.getItem("aqari_demo1e387::aqari_agent_name") || "جهاز_موظف";
         const agentKey = String(rawAgent).trim().replace(/[^a-zA-Z0-9\u0600-\u06FF_-]/g, "_") || "جهاز_موظف";
         if (window._firestoreRadar && agentKey) {
             deltaPayload["deviceReads." + agentKey] = {
@@ -2508,7 +2508,7 @@ html.aqs-on #initialLoader{visibility:hidden!important}
    stays as the fallback if that hook is ever missing. */
 (function () {
   try {
-    var K = 'aqari_splash_day';
+    var K = 'aqari_demo1e387::aqari_splash_day';
     var d = new Date();
     var day = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
     var seen = null;
@@ -2679,12 +2679,12 @@ html.aqs-on #initialLoader{visibility:hidden!important}
 <script>
 /* حارس الإقلاع التلقائي: لو آخر فتح للموقع فضل عالق أكتر من 60 ثانية ومن غير ما يعرض ولا صف، المرة الجاية بنمسح كاش فايرستور المحلي وكاش aqari_ قبل التحميل (بدون ما يطلب تسجيل دخول). المسح بيحصل مرة كل 24 ساعة كحد أقصى. لا يلمس أي بيانات على السيرفر. */
 (function () {
-    var K = 'aqari_boot_guard_v1', now = Date.now(), st = null;
+    var K = 'aqari_demo1e387::aqari_boot_guard_v1', now = Date.now(), st = null;
     try { st = JSON.parse(localStorage.getItem(K) || 'null'); } catch (e) { st = null; }
     var fails = 0, level = 0;
     if (st && st.slow && now - (st.t || 0) < 24 * 3600 * 1000) { fails = (st.fails || 0) + 1; level = fails >= 2 ? 2 : 1; }
     function save(o) { try { localStorage.setItem(K, JSON.stringify(o)); } catch (e) {} }
-    function clearAqariKeys() { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('aqari_fcache_v3_') === 0 || k.indexOf('aqari_sold_booked_cache_') === 0) localStorage.removeItem(k); }); sessionStorage.removeItem('realstate_properties_cache_v1'); } catch (e) {} }
+    function clearAqariKeys() { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('aqari_demo1e387::aqari_fcache_v3_') === 0 || k.indexOf('aqari_demo1e387::aqari_sold_booked_cache_') === 0) localStorage.removeItem(k); }); sessionStorage.removeItem('aqari_demo1e387::realstate_properties_cache_v1'); } catch (e) {} }
     function delDb(n) {
         try {
             var q = indexedDB.deleteDatabase(n);
@@ -2701,10 +2701,10 @@ html.aqs-on #initialLoader{visibility:hidden!important}
            ومش بنمسح قواعد IndexedDB هنا: الحذف وقت الإقلاع بيتعلّق لو فيه تاب تاني، وبعدها فتح القاعدة
            بيفضل مستني للأبد. الحذف بقى في مسار "إصلاح بيانات المتصفح" اللي بيستنى النتيجة. */
         var lastWipe = 0;
-        try { lastWipe = Number(localStorage.getItem('aqari_boot_wipe_v1') || 0) || 0; } catch (e) {}
+        try { lastWipe = Number(localStorage.getItem('aqari_demo1e387::aqari_boot_wipe_v1') || 0) || 0; } catch (e) {}
         if (!lastWipe || now - lastWipe > 24 * 3600 * 1000) {
             clearAqariKeys();
-            try { localStorage.setItem('aqari_boot_wipe_v1', String(now)); } catch (e) {}
+            try { localStorage.setItem('aqari_demo1e387::aqari_boot_wipe_v1', String(now)); } catch (e) {}
             if (window.__aqariLog) window.__aqariLog('BOOT_RECOVERY', { msg: 'تعليق متكرر — تم مسح كاش الوحدات المحلي فقط', step: 'boot' });
         }
     }
@@ -2815,7 +2815,7 @@ html.aqs-on #initialLoader{visibility:hidden!important}
         var __otherTabs = false;
         try {
             if (typeof BroadcastChannel === 'function') {
-                var __bc = new BroadcastChannel('aqari_repair_probe');
+                var __bc = new BroadcastChannel('aqari_demo1e387::aqari_repair_probe');
                 __bc.onmessage = function (ev) { if (ev && ev.data && ev.data.t === 'here') __otherTabs = true; };
                 __bc.postMessage({ t: 'ping' });
                 await new Promise(function (r) { setTimeout(r, 350); });
@@ -2860,7 +2860,7 @@ html.aqs-on #initialLoader{visibility:hidden!important}
         }
         try {
             Object.keys(localStorage).forEach(function (k) {
-                if (k.indexOf('aqari_fcache') === 0 || k.indexOf('aqari_sold_booked_cache') === 0 || k.indexOf('firebase:') === 0) localStorage.removeItem(k);
+                if (k.indexOf('aqari_demo1e387::aqari_fcache') === 0 || k.indexOf('aqari_demo1e387::aqari_sold_booked_cache') === 0 || k.indexOf('firebase:') === 0) localStorage.removeItem(k);
             });
         } catch (e) {}
         if (blocked) {
@@ -5916,7 +5916,7 @@ html:not(.dark):not(.ow) #adminReportModal #reportTableWrap thead th:first-child
         try { on = new URLSearchParams(location.search).has('probe'); } catch (e) { on = false; }
         if (!on) return;
         var BAR = null, LT = [], renders = [], lastSave = 0;
-        var KEY = 'aqari_longtasks_v1';
+        var KEY = 'aqari_demo1e387::aqari_longtasks_v1';
         try { LT = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch (e) { LT = []; }
         function save(force) {
             var now = Date.now();
