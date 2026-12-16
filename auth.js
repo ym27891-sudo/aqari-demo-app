@@ -421,7 +421,17 @@ const __handleAuthState = async (user) => {
             };
         } catch (e) {}
 
-        if(typeof initAppListeners === 'function') void initAppListeners();
+        /* 2026-12-16: this was `void initAppListeners()`, so DONE was set on the next line whatever
+           happened inside it, and initAppListeners latches isListenersAttached before doing any work -
+           so a throw in those 540 lines left whatever had not attached never attaching, with DONE set
+           and the retry a no-op. The catch puts both back so the next auth event really does retry. */
+        if (typeof initAppListeners === 'function') {
+            void initAppListeners().catch(function (e) {
+                window.isListenersAttached = false;
+                window.__aqariAuthInitDone = null;
+                try { window.__aqariLog && window.__aqariLog('INIT_LISTENERS_FAILED', { msg: String((e && e.message) || e), step: 'listeners' }); } catch (_) {}
+            });
+        }
         if (!__rolesLoadFailed) window.__aqariAuthInitDone = user.uid;
         } finally { window.__aqariAuthInitBusy = null; }
     } else {
@@ -829,7 +839,13 @@ window.applyPermissionsToUI = () => {
     function __queue(name, fn) {
         __chain = __chain.then(function () {
             try { fn(); window.__aqariRenderRuns[name] = (window.__aqariRenderRuns[name] || 0) + 1; }
-            catch (e) { try { if (window.__aqariLog) window.__aqariLog('RENDER_FAILED', { msg: name + ': ' + String((e && e.message) || e), step: 'render' }); } catch (_) {} }
+            /* 2026-12-16: before this patch a throw here aborted the init into the retry path. Now it
+               must not leave the page with an empty tab and DONE set for the life of the tab, so the
+               catch clears DONE as well - the chain runs after DONE is set, so this is the only hook. */
+            catch (e) {
+                window.__aqariAuthInitDone = null;
+                try { if (window.__aqariLog) window.__aqariLog('RENDER_FAILED', { msg: name + ': ' + String((e && e.message) || e), step: 'render' }); } catch (_) {}
+            }
         });
         return __chain;
     }
