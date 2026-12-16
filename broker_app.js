@@ -1,6 +1,5 @@
 import { db } from './firebase-config.js';
-import { collection, getDocs, query, where, doc, onSnapshot as __rawOnSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-const onSnapshot = (window.__aqariSnapWrap ? window.__aqariSnapWrap(__rawOnSnapshot, "broker_app") : __rawOnSnapshot);
+import { collection, getDocs, query, where, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 // 🚀 استقبال أمر التحديث الإجباري لبوابة البروكر
 // المستند settings/globalUpdate هو ناقل التحديثات بين الأجهزة وبيتكتب مع كل عملية في النظام،
@@ -55,17 +54,6 @@ const esc = (v) => String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g
 // دالة لتنسيق الفلوس
 const formatMoney = (num) => new Intl.NumberFormat('en-US').format(num);
 
-
-/* نفس حقول النسخة العامة — أي حقل تاني ما بيتعرضش ولا بيتخزن في الذاكرة */
-const BROKER_FIELDS = ['code', 'area', 'size', 'floor', 'officialFloor', 'finish', 'price', 'priceAtSale', 'paymentPlan'];
-const toBrokerDoc = (p, id) => {
-    const out = {};
-    BROKER_FIELDS.forEach(k => { if (p && p[k] !== undefined && p[k] !== null) out[k] = p[k]; });
-    out.status = 'متاح';
-    if (id) out.id = id;
-    return out;
-};
-
 // تحميل الداتا (توفير القراءة: بنسحب "المتاح" و "المسموح للبروكر" فقط)
 const loadBrokerData = async (forceRefresh = false) => {
     try {
@@ -80,22 +68,13 @@ const loadBrokerData = async (forceRefresh = false) => {
             }
         }
 
-        /* القراءة من النسخة العامة الآمنة (broker_properties) مش من properties:
-           properties فيها بيانات المشترين والعمولات وحصص الشركاء، وقراءتها بقت
-           للمسجلين بس. النسخة دي فيها الوحدات المنشورة المتاحة وبالحقول اللي
-           الصفحة دي بتعرضها بس. */
-        const q = query(collection(db, 'broker_properties'),
-            where('status', '==', 'متاح')
+        const q = query(collection(db, 'properties'), 
+            where('status', '==', 'متاح'), 
+            where('isPublishedForBroker', '==', true) // 🔒 الحماية: محدش يشوف حاجة غير اللي المدير وافق عليها
         );
         
-        /* مهلة على القراءة: من غيرها، لو قناة فايربيز علّقت، الصفحة تفضل على اللودر
-           والعداد على شرطة للأبد — وده اللي كان بيبان للمستخدم كصفر واثق.
-           بعد ٨ ثواني بنعتبرها فشل ونقولها صريحة. */
-        const snap = await Promise.race([
-            getDocs(q),
-            new Promise(function (_, rej) { setTimeout(function () { rej(new Error('aqari/broker-timeout')); }, 8000); })
-        ]);
-        brokerDataStore = snap.docs.map(d => toBrokerDoc(d.data(), d.id));
+        const snap = await getDocs(q);
+        brokerDataStore = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         writeStorageCache(BROKER_CACHE_KEY, { data: brokerDataStore, timestamp: Date.now() });
         
         document.getElementById('brokerUnitsCount').innerText = brokerDataStore.length;
@@ -103,10 +82,7 @@ const loadBrokerData = async (forceRefresh = false) => {
         applyFilters(); // ده هيقوم برسم التابات والجدول بشكل أوتوماتيك
     } catch (error) {
         console.error("Error loading broker data:", error);
-        const cnt = document.getElementById('brokerUnitsCount');
-        if (cnt) cnt.innerText = '—';
-        const isTimeout = String((error && error.message) || '').indexOf('broker-timeout') !== -1;
-        document.getElementById('brokerLoader').innerHTML = '<p class="text-red-500 font-bold">' + (isTimeout ? 'تعذر تحميل الوحدات، جرّب تاني.' : 'حدث خطأ في تحميل البيانات. يرجى المحاولة لاحقاً.') + '</p>';
+        document.getElementById('brokerLoader').innerHTML = '<p class="text-red-500 font-bold">حدث خطأ في تحميل البيانات. يرجى المحاولة لاحقاً.</p>';
     }
 };
 
@@ -323,8 +299,7 @@ const syncChannel = new BroadcastChannel('aqari_sync_channel');
 syncChannel.onmessage = (event) => {
     if (event.data && event.data.type === 'UPDATE_BROKER') {
         // فلترة الشقق المتاحة للبروكر فقط من الداتا المبعوثة من التاب الرئيسية
-        /* الرسالة جوه نفس الأصل، لكن بنمرر الحقول المسموحة بس عشان الذاكرة ما تشيلش بيانات عملاء */
-        const updatedProps = event.data.payload.filter(p => p.status === 'متاح' && p.isPublishedForBroker === true).map(p => toBrokerDoc(p, p.id));
+        const updatedProps = event.data.payload.filter(p => p.status === 'متاح' && p.isPublishedForBroker === true);
         
         // تحديث الذاكرة فوراً وإعادة الرسم
         brokerDataStore = updatedProps;

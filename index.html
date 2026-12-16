@@ -1,20 +1,26 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <script>
-    /* بوابة العميل: علم مبكر قبل أي موديول. لو الرابط فيه ?portal، التطبيق كله مايتشغّلش،
-       والكشف بيقرأ المستند اللي محتاجه بس. (تغيير في ملف البوابة ده لوحده.) */
-    (function () {
-        try {
-            var q = new URLSearchParams(location.search);
-            if (q.has('portal')) window.__AQARI_PORTAL = q.get('portal') || '';
-        } catch (e) {}
-    })();
-    </script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Inventory عقاري اليوم</title>
+    <title>Inventory عقاري ERP</title>
    <script>
+/* تنظيف لمرة واحدة (2026-12-15): الديمو والتطبيق الحقيقي على نفس الدومين، وكانوا بيتشاركوا
+   نفس مفاتيح التخزين، فالديمو قرا كاش التطبيق الحقيقي (أرقام الشركة) والعكس.
+   المفاتيح بقت في مساحة خاصة بالديمو، وده بيمسح النسخ القديمة غير المسبوقة مرة واحدة بس. */
+(function(){
+  try{
+    var MARK='aqari_demo1e387::ns_done_v1';
+    if (localStorage.getItem(MARK)) return;
+    var prefixes=['aqari_fcache_v3_','aqari_fcache_index_v3','aqari_sold_booked_cache_v5','aqari_sold_booked_cache_ts_v5','aqari_sold_booked_cache_v4','aqari_sold_booked_cache_ts_v4','aqari_sold_booked_cache','aqari_last_delta_id_v3','aqari_col_stamps_v3','aqari_swr','aqari_screen_v1','aqari_counter_view_v1','aqari_radar_persistent_v3','aqari_payment_plans_backup_v2','aqari_last_seen_notif_msg','aqari_report_reval_v1','aqari_resume_view','aqari_agent_name','aqari_sync_channel'];
+    var del=[];
+    for (var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(!k) continue; for (var j=0;j<prefixes.length;j++){ if (k===prefixes[j] || k.indexOf(prefixes[j])===0) { del.push(k); break; } } }
+    for (var d=0; d<del.length; d++){ try{ localStorage.removeItem(del[d]); }catch(e){} }
+    localStorage.setItem(MARK,'1');
+  }catch(e){}
+})();
+</script>
+<script>
 /* فحص تخزين المتصفح + سجل الإقلاع المحلي:
    بيشتغل قبل أي ملف تاني، ويسجل خطوات الإقلاع وأي تعليق أو خطأ حتى قبل تسجيل الدخول،
    عشان شاشة المشكلة تعرض السبب الحقيقي بدل "no logged error". مفيش أي قراءة أو كتابة على السيرفر هنا. */
@@ -179,16 +185,10 @@
         bcAt = (bcAt + 1) % BCN;
         if (bcCount < BCN) bcCount++;
     }
-    /* الاسم اللي بيرجع من هنا لازم يبقى دليل: إما الدالة لسه شغالة دلوقتي، أو خلصت من أقل من
-       ثانيتين. غير كده هو مجرد آخر حركة في السجل، ومينفعش يتقال إنها سبب أي حاجة. */
     function bcLast() {
         if (!bcCount) return '';
         var e = BC[(bcAt - 1 + BCN) % BCN];
-        if (!e || !e.t) return '';
-        var age = Date.now() - e.t;
-        var stillRunning = (curFn && curFn === e.n);
-        if (!stillRunning && age > 2000) return '';
-        return '#' + String(e.n).replace(/\s+/g, '').slice(0, 16);
+        return e && e.t ? ('#' + String(e.n).replace(/\s+/g, '').slice(0, 16)) : '';
     }
     function bcTail(n) {
         var out = [], i, e;
@@ -211,7 +211,6 @@
     window.__perfStats = window.__perfStats || { slow: 0, renders: 0, perMin: 0, last: '' };
     var FNS = ['__renderTableNow', 'renderTable', 'renderTabs', 'applyPermissionsToUI',
                'renderUnifiedUserList', 'syncSoldAndBookedOnce', 'updateDashboardPulse',
-               'updateReportData',
                'renderHotDeals', 'renderResale', 'renderAnalyticsTab'];
 
     function allow(kind) {
@@ -281,7 +280,7 @@
                 if (d < LONG) continue;
                 lastLong = { at: Date.now(), d: d };
                 var nm = who(es[i].startTime, d);
-                if (nm) rec('LONG_TASK', nm, d, 'تجميد: مهمة طويلة ' + Math.round(d) + ' مللي ثانية، والدالة ' + nm + ' كانت شغالة جواها (خدت ' + Math.round(lastHeavy ? lastHeavy.d : 0) + ' مللي ثانية) | المسار: ' + bcTail(6));
+                if (nm) rec('LONG_TASK', nm, d, 'تجميد: مهمة طويلة ' + Math.round(d) + ' مللي ثانية، والدالة ' + nm + ' كانت شغالة جواها (خدت ' + Math.round(lastHeavy ? lastHeavy.d : 0) + ' مللي ثانية)');
                 else rec('LONG_TASK', 'longtask' + bcLast(), d, 'تجميد: مهمة طويلة ' + Math.round(d) + ' مللي ثانية ومفيش دالة من اللي بنقيسها كانت شغالة — السبب مش متحدد | المسار: ' + bcTail(6));
             }
         }).observe({ entryTypes: ['longtask'] });
@@ -292,27 +291,17 @@
        فالفرق بين نبضتين بيبان 59 ثانية وهو مجرد تاب في الخلفية. بنتخطى أي فرق والتاب مخفي،
        وبنصفّر النبضة أول ما يرجع ظاهر، وبنعلّم أي تجميد مالوش دليل إنه غير مؤكد. */
     var hiddenMs = 0, hiddenSince = (document.visibilityState === 'hidden' ? Date.now() : 0);
-    /* قد إيه من آخر نبضة والتاب كان مخفي: الجاب اللي سببه غياب الشاشة مش تجميد. */
-    var hiddenSinceBeat = 0;
     document.addEventListener('visibilitychange', function () {
         if (document.visibilityState === 'hidden') { hiddenSince = Date.now(); }
         else {
-            if (hiddenSince) { var _hid = Date.now() - hiddenSince; hiddenMs += _hid; hiddenSinceBeat += _hid; hiddenSince = 0; }
+            if (hiddenSince) { hiddenMs += Date.now() - hiddenSince; hiddenSince = 0; }
             beat = Date.now();
         }
     });
     setInterval(function () {
         var now = Date.now(), gap = now - beat;
         beat = now;
-        var hidInGap = hiddenSinceBeat;
-        hiddenSinceBeat = 0;
-        /* جاب 10 ثواني أو أكتر، أو الشاشة كانت مقفولة في النص: ده توقف (SUSPEND) مش تجميد
-           من الكود. بنسجله باسمه عشان ما يتخلطش بالتجميد الحقيقي في السجل. */
-        if (gap >= GAP && document.visibilityState !== 'hidden' && !pendingFreeze && (gap >= 10000 || hidInGap > 0)) {
-            if (!(lastLong && Math.abs(now - lastLong.at) < 5000)) {
-                rec('SUSPEND', 'suspend' + bcLast(), gap - 1000, 'الصفحة ما اشتغلتش ' + Math.round(gap - 1000) + ' مللي ثانية (جهاز نايم أو الشاشة مقفولة، غياب ' + Math.round(hidInGap) + ' مللي ثانية) — توقف مش تجميد | المسار: ' + bcTail(6));
-            }
-        } else if (gap >= GAP && document.visibilityState !== 'hidden' && !pendingFreeze) {
+        if (gap >= GAP && document.visibilityState !== 'hidden' && !pendingFreeze) {
             /* بنستنى ثانية ونص قبل ما نسجل: المتصفح بيبلّغ عن المهمة الطويلة بعد ما الصفحة ترجع،
                فلو سجلنا فورًا كنا هنقول "غير مؤكد" عن تجميد حقيقي المتصفح نفسه هيأكده بعد لحظة.
                ولو المتصفح سجّل مهمة طويلة بنفس المدة، سجله هو الأدق وبنكفي بيه من غير تكرار. */
@@ -339,357 +328,10 @@
 })();
 </script>
 <script>
-/* ================= INSTRUMENTED BUILD i - DEMO ONLY - TEMPORARY =================
-   Identity: window.__AQARI_INSTR = 'INSTR-20261216i'
-   Changes from g, and the reason for each:
-   1. The instrument can no longer record itself. Every record path runs behind one re-entrancy guard, and the
-      instrument schedules its own work with the saved original queueMicrotask. In g the snapshot wrapper
-      scheduled its DRAIN through window.queueMicrotask after g had replaced that function, so the last
-      breadcrumb read "micro" and described the measuring, not the app.
-   2. Every wrapped entry carries a four-frame stack. A record now names its caller instead of its kind.
-   3. ?skip=a,b,c disables named subsystems without a new build. Each applied skip writes a SKIPREC naming the
-      functions it found and the ones that were not on the page yet.
-   Storage keys are suffixed _i so a g run cannot be confused with an i run.
-     aqari_instr_i_v1        S/E per wrapped call, SNAP, BOOT, READY
-     aqari_instr_i_long_v1   LONG50 - every main-thread task over 50 ms
-     aqari_instr_i_timer_v1  T - wrapped timer/rAF/idle/micro durations over 2 ms
-     aqari_instr_i_beat_v1   BEAT - 250 ms heartbeat and its gap
-     aqari_instr_i_bc        the breadcrumb: cur|n|ms|done|stack   (n counts every call, writes throttled to 1 ms)
-     aqari_instr_i_bc_prev   the previous run's last breadcrumb, read on this run as PREVBC
-     aqari_instr_i_skip      SKIPREC - which skips were applied
-   Nothing here changes what the app renders. */
-window.__AQARI_INSTR = 'INSTR-20261216i';
-(function () {
-    var KEY = 'aqari_demo1e387::aqari_instr_i_v1', CAP = 220, SEQ = 0, wraps = {};
-    var KEY_LONG = 'aqari_demo1e387::aqari_instr_i_long_v1', KEY_GUARD = 'aqari_demo1e387::aqari_instr_i_guard_v1', KEY_HTML = 'aqari_demo1e387::aqari_instr_i_html_v1';
-    var KEY_TIMER = 'aqari_demo1e387::aqari_instr_i_timer_v1', KEY_BEAT = 'aqari_demo1e387::aqari_instr_i_beat_v1';
-    var CAP_LONG = 30, CAP_GUARD = 20, CAP_HTML = 60;
-    var T0 = (window.performance && performance.now) ? performance.now() : Date.now();
-    function now() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
-
-    /* ===== 1. never record the recording ===== */
-    var IN_REC = 0;
-    function G(fn) {
-        return function () {
-            if (IN_REC) return fn.apply(this, arguments);
-            IN_REC++;
-            try { return fn.apply(this, arguments); } finally { IN_REC--; }
-        };
-    }
-    var _qm0 = (typeof window.queueMicrotask === 'function') ? window.queueMicrotask.bind(window)
-             : function (f) { window.setTimeout(f, 0); };
-
-    function readKey(k) { try { var a = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-    var push = G(function (k, cap, rec) {
-        rec.b = window.__AQARI_INSTR;
-        try { var a = readKey(k); a.push(rec); if (a.length > cap) a = a.slice(a.length - cap); localStorage.setItem(k, JSON.stringify(a)); } catch (e) {}
-        try { (window.__aqariInstr = window.__aqariInstr || []).push(rec); } catch (e) {}
-    });
-    var flush = function (rec) { push(KEY, CAP, rec); };
-    var flushLong = function (rec) { push(KEY_LONG, CAP_LONG, rec); };
-    var flushGuard = function (rec) { push(KEY_GUARD, CAP_GUARD, rec); };
-    var flushHtml = function (rec) { push(KEY_HTML, CAP_HTML, rec); };
-    window.__aqariInstrFlush = flushGuard;
-
-    /* ===== 2. the breadcrumb, now with the caller and the last completed name ===== */
-    var BC_KEY = 'aqari_demo1e387::aqari_instr_i_bc', BC_PREV = 'aqari_demo1e387::aqari_instr_i_bc_prev';
-    var bcCur = '', bcN = 0, bcLastWrite = 0, bcDone = '';
-    var STACK = !/[?&]stack=0(&|$)/.test(location.search || '');
-    function st4() {
-        if (!STACK) return '';
-        try {
-            var lines = ((new Error()).stack || '').split('\n'), out = [];
-            for (var i = 2; i < lines.length && out.length < 4; i++) {
-                var l = lines[i].replace(/^\s+at\s+/, '');
-                var u = l.indexOf('http');
-                if (u > 0) l = l.slice(0, u);
-                l = l.replace(/\/[^\/]*$/, '');
-                if (l) out.push(l.slice(0, 46));
-            }
-            return out.join(' | ');
-        } catch (e) { return ''; }
-    }
-    var bc = G(function (name, st) {
-        try {
-            bcN = (name === bcCur) ? (bcN + 1) : 1;
-            bcCur = name;
-            var t = now();
-            if (bcN !== 1 && (t - bcLastWrite) < 1) return;   /* count is exact, writes are throttled to 1 ms */
-            bcLastWrite = t;
-            localStorage.setItem(BC_KEY, name + '|' + bcN + '|' + Math.round(t - T0) + '|' + bcDone + '|' + (st || ''));
-        } catch (e) {}
-    });
-    try {
-        var prevBc = localStorage.getItem(BC_KEY);
-        if (prevBc) { localStorage.setItem(BC_PREV, prevBc); }
-        localStorage.removeItem(BC_KEY);
-    } catch (e) {}
-    window.__aqariBc = bc;
-
-    /* ===== 3. wrapped application functions: entry, exit, duration, caller ===== */
-    var stack = [];
-    function record(name, fn) {
-        return function () {
-            if (IN_REC) return fn.apply(this, arguments);
-            var id = ++SEQ, t0 = now(), frame = { n: name, t0: t0, child: 0 }, st = st4();
-            stack.push(frame);
-            bc('>' + name, st);
-            flush({ k: 'S', n: name, i: id, at: Math.round(t0 - T0), st: st });
-            try { return fn.apply(this, arguments); }
-            finally {
-                var t1 = now(), dur = t1 - t0;
-                stack.pop();
-                if (stack.length) stack[stack.length - 1].child += dur;
-                bcDone = name;
-                bc('<' + name, st);
-                flush({ k: 'E', n: name, i: id, dur: Math.round(dur), self: Math.round(dur - frame.child), at: Math.round(t1 - T0), st: st });
-            }
-        };
-    }
-    function wrap(name) {
-        var f = window[name];
-        if (typeof f !== 'function' || f.__aqariInstr) return;
-        if ((wraps[name] || 0) >= 2) return;
-        wraps[name] = (wraps[name] || 0) + 1;
-        var w = record(name, f);
-        w.__aqariInstr = true;
-        try { window[name] = w; } catch (e) {}
-    }
-    var NAMES = ['renderTable', '__renderTableNow', 'renderTabs', 'applyPermissionsToUI',
-        'renderUnifiedUserList', 'syncSoldAndBookedOnce', 'updateDashboardPulse', 'updateReportData',
-        'renderHotDeals', 'renderResale', 'renderAnalyticsTab', 'renderTeamsManagementList',
-        'renderRolesManagement', 'renderTeamMembersList', 'renderKanbanBoard', 'renderCustomersTab',
-        'renderArchiveTab', 'renderArchiveTabRetry', 'renderContractsTab', 'renderContractsTable',
-        'renderFinanceOverview', 'renderFinanceCommissions', 'renderFinanceInstallments',
-        'renderFinanceSettings', 'renderFinanceTransactionsList', 'renderAdminPaymentPlans',
-        'renderAdminSupportUsers', 'renderPaymentPlansAdmin', 'renderGlobalPartnersAdmin',
-        'renderBoardRequests', 'renderTLRequests', 'renderCancellationsReport', 'renderSmartNotifications',
-        'renderTopPerformersWidgets', 'renderAgentPeriodUIVIP', 'renderExistingSchedule',
-        'renderFirestoreRadarUI', 'renderSavedCampaignsDatalist', 'updateRadarBadgeUI',
-        'refreshTeamLeaderHeaderTarget', 'loadSupportScreen', 'listenToSupportChat'];
-
-    /* ===== 4. the skip switch: ?skip=a,b,c ===== */
-    var SKIP = {};
-    try {
-        var mm = /[?&]skip=([^&]*)/.exec(location.search || '');
-        if (mm) decodeURIComponent(mm[1]).split(',').forEach(function (s) { var t = s.trim().toLowerCase(); if (t) SKIP[t] = true; });
-    } catch (e) {}
-    var SKIPMAP = {
-        renders: ['renderTable', '__renderTableNow', 'updateDashboardPulse', 'renderHotDeals', 'updateReportData'],
-        contracts: ['renderContractsTable', 'renderContractsTab'],
-        userslist: ['renderUnifiedUserList', 'renderTeamsManagementList', 'renderTeamMembersList'],
-        analytics: ['renderAnalyticsTab', 'renderFinanceOverview', 'renderFinanceCommissions'],
-        resale: ['renderResale'],
-        kanban: ['renderKanbanBoard'],
-        board: ['renderBoardRequests', 'renderTLRequests'],
-        support: ['listenToSupportChat', 'renderAdminSupportUsers'],
-        archive: ['renderArchiveTab', 'renderArchiveTabRetry', 'renderCustomersTab'],
-        activity: [],  /* the agent_activity subscription is already short-circuited inside the shim */
-        /* the map is a separate page (map.html, its own Leaflet load); on index.html these are the only
-           entry points, so skipping them keeps the page from navigating away to it */
-        map: ['openMap', 'openAdminMap', 'renderMapMarkers'],
-        assistant: ['openAssistant', 'toggleAssistant', 'renderAssistant'],
-        whatsnew: ['openWhatsNew', 'showWhatsNew', 'renderWhatsNew', 'markWhatsNewSeen']
-    };
-    /* assistant.js, whatsnew.js and user_limit.js are injected by ui.js at load, each behind a flag it
-       checks first. Setting the flag here, before ui.js runs, stops the script being added at all - which
-       is a real skip of the whole module rather than a no-op on one function. */
-    try { if (SKIP.assistant || SKIP.all) window.__aqariAssistantLoaded = true; } catch (e) {}
-    try { if (SKIP.whatsnew || SKIP.all) window.__aqariWhatsNewLoader = true; } catch (e) {}
-    var skipApplied = {}, skipReported = false;
-    function applySkips() {
-        var changed = false;
-        for (var g in SKIPMAP) {
-            if (!(SKIP[g] || SKIP.all)) continue;
-            var list = SKIPMAP[g];
-            for (var i = 0; i < list.length; i++) {
-                var nm = list[i], f = window[nm];
-                if (typeof f !== 'function' || f.__aqSkipped) continue;
-                (function (name) {
-                    var noop = function () {
-                        try { if (!noop.__hit) { noop.__hit = 1; flush({ k: 'SKIPHIT', n: name, at: Math.round(now() - T0) }); } } catch (e) {}
-                        return undefined;
-                    };
-                    noop.__aqSkipped = true;
-                    noop.__aqariInstr = true;
-                    try { window[name] = noop; } catch (e) {}
-                })(nm);
-                skipApplied[g + ':' + nm] = 1;
-                changed = true;
-            }
-        }
-        if (changed && !skipReported) {
-            skipReported = true;
-            var got = [], miss = [];
-            for (var g2 in SKIPMAP) {
-                if (!(SKIP[g2] || SKIP.all)) continue;
-                for (var j = 0; j < SKIPMAP[g2].length; j++) {
-                    (skipApplied[g2 + ':' + SKIPMAP[g2][j]] ? got : miss).push(SKIPMAP[g2][j]);
-                }
-            }
-            try { localStorage.setItem('aqari_demo1e387::aqari_instr_i_skip', JSON.stringify({ groups: Object.keys(SKIP), found: got, missing: miss, at: Math.round(now() - T0) })); } catch (e) {}
-            flush({ k: 'SKIPREC', groups: Object.keys(SKIP).join(','), found: got.join(','), missing: miss.join(','), at: Math.round(now() - T0) });
-        }
-    }
-    function install() { for (var i = 0; i < NAMES.length; i++) { try { wrap(NAMES[i]); } catch (e) {} } applySkips(); }
-    var readySent = 0;
-    function report() {
-        var got = [], miss = [];
-        for (var i = 0; i < NAMES.length; i++) { (typeof window[NAMES[i]] === 'function' ? got : miss).push(NAMES[i]); }
-        if (!got.length) return;
-        if (readySent >= 2) return;
-        readySent++;
-        flush({ k: 'READY', at: Math.round(now() - T0), wrapped: got.join(','), missing: miss.join(','), snap: !!window.__aqariSnapWrap, skip: Object.keys(SKIP).join(',') });
-    }
-    install();
-    if (document.readyState === 'complete') { install(); setTimeout(report, 1500); }
-    else window.addEventListener('load', function () { install(); setTimeout(report, 1500); });
-    var _tick = setInterval(function () { install(); }, 1500);
-    setTimeout(function () { clearInterval(_tick); install(); report(); }, 36000);
-    setTimeout(report, 12000);
-
-    /* ===== 5. snapshot callbacks, tagged by file and index, with the caller's stack ===== */
-    var snapN = 0;
-    window.__aqariSnapWrap = function (raw, file) {
-        return function () {
-            var args = Array.prototype.slice.call(arguments);
-            for (var i = 0; i < args.length; i++) {
-                if (typeof args[i] !== 'function') continue;
-                args[i] = (function (label, cb) {
-                    var inner = record('snap:' + label, cb);
-                    return function () {
-                        try { return inner.apply(this, arguments); }
-                        finally {
-                            /* the drain runs on the saved original, so it can never be tagged by us */
-                            try { _qm0(function () { push(KEY, CAP, { k: 'DRAIN', n: label, at: Math.round(now() - T0) }); }); } catch (e) {}
-                        }
-                    };
-                })(file + '#' + (++snapN), args[i]);
-                break;
-            }
-            return raw.apply(null, args);
-        };
-    };
-
-    /* ===== 6. browser long tasks, 50 ms and up ===== */
-    try {
-        if (window.PerformanceObserver && PerformanceObserver.supportedEntryTypes && PerformanceObserver.supportedEntryTypes.indexOf('longtask') !== -1) {
-            new PerformanceObserver(function (list) {
-                list.getEntries().forEach(function (e) {
-                    if (e.duration < 50) return;
-                    flushLong({ k: 'LONG50', start: Math.round(e.startTime), end: Math.round(e.startTime + e.duration),
-                            dur: Math.round(e.duration), at: Math.round(now() - T0) });
-                });
-            }).observe({ entryTypes: ['longtask'] });
-        }
-    } catch (e) {}
-
-    /* ===== 7. timers, frames, idle callbacks and microtasks: each entry tagged with its caller ===== */
-    function tagWrap(kind, cb, tag) {
-        return function () {
-            if (IN_REC) return cb.apply(this, arguments);
-            var st = st4(), t0 = now();
-            bc(tag, st);
-            try { return cb.apply(this, arguments); }
-            finally {
-                var d = now() - t0;
-                bcDone = tag;
-                if (d >= 2) push(KEY_TIMER, 150, { k: 'T', tag: tag, dur: Math.round(d), at: Math.round(now() - T0), st: st });
-            }
-        };
-    }
-    try {
-        var _st = window.setTimeout, _raf = window.requestAnimationFrame, _ric = window.requestIdleCallback;
-        if (_st && !_st.__aqariInstr) {
-            var stw = function (fn, ms) {
-                var args = Array.prototype.slice.call(arguments);
-                if (typeof fn === 'function') args[0] = tagWrap('timer', fn, 'timeout:' + (ms || 0));
-                return _st.apply(window, args);
-            };
-            stw.__aqariInstr = true; window.setTimeout = stw;
-        }
-        if (_raf && !_raf.__aqariInstr) {
-            var rafw = function (fn) { return _raf.call(window, typeof fn === 'function' ? tagWrap('raf', fn, 'raf') : fn); };
-            rafw.__aqariInstr = true; window.requestAnimationFrame = rafw;
-        }
-        if (_ric && !_ric.__aqariInstr) {
-            var ricw = function (fn) {
-                return _ric.call(window, typeof fn === 'function' ? tagWrap('idle', fn, 'idle') : fn);
-            };
-            ricw.__aqariInstr = true; window.requestIdleCallback = ricw;
-        }
-    } catch (e) {}
-
-    /* ===== 8. promise continuations, off by default =====
-       await does not go through Promise.prototype.then, so this covers explicit .then chains only. Turn it on
-       with ?then=1 when the trail ends on a timer or a frame and the work must be a continuation. */
-    try {
-        if (/[?&]then=1(&|$)/.test(location.search || '') && window.Promise && Promise.prototype && !Promise.prototype.then.__aqariInstr) {
-            var _then = Promise.prototype.then;
-            var thenw = function (onF, onR) {
-                var st = st4();
-                var a = (typeof onF === 'function') ? tagWrap('then', onF, 'then:' + (st.split(' | ')[0] || '?')) : onF;
-                var b = (typeof onR === 'function') ? tagWrap('then', onR, 'catch:' + (st.split(' | ')[0] || '?')) : onR;
-                return _then.call(this, a, b);
-            };
-            thenw.__aqariInstr = true;
-            Promise.prototype.then = thenw;
-        }
-    } catch (e) {}
-
-    /* ===== 9. heartbeat: its gap is the freeze window on the browser clock ===== */
-    try {
-        var lastBeat = now();
-        setInterval(function () {
-            var t = now(), d = Math.round(t - lastBeat);
-            lastBeat = t;
-            push(KEY_BEAT, 60, { k: 'BEAT', at: Math.round(t - T0), d: d, vis: document.visibilityState || '' });
-        }, 250);
-    } catch (e) {}
-
-    /* ===== 10. every innerHTML write of 20 KB or more: id, length, and whether it was skipped ===== */
-    try {
-        var proto = window.Element && Element.prototype;
-        var desc = proto && Object.getOwnPropertyDescriptor(proto, 'innerHTML');
-        var origSet = desc && desc.set;
-        if (origSet) {
-            Object.defineProperty(proto, 'innerHTML', {
-                configurable: true, enumerable: desc.enumerable, get: desc.get,
-                set: function (v) {
-                    try {
-                        if (typeof v === 'string' && v.length >= 20000) {
-                            flushHtml({ k: 'HTML', id: this.id || this.tagName || '', len: v.length, at: Math.round(now() - T0) });
-                        }
-                    } catch (e) {}
-                    return origSet.call(this, v);
-                }
-            });
-        }
-    } catch (e) {}
-})();
-</script>
-<script>
 /* حارس التحديث التلقائي: كل نشر جديد له رقم نسخة في version.json. لو الصفحة المفتوحة أقدم، بتتحدث لوحدها مرة واحدة عند الفتح (بدون مسح كاش)، ولو الصفحة مفتوحة من فترة بتظهر شريط تحديث. */
-window.__AQARI_BUILD = 'e1af8e0';
+window.__AQARI_BUILD = 'af6e326';
 (function () {
     var B = window.__AQARI_BUILD, K = 'aqari_demo1e387::aqari_build_reload', last = Date.now();
-    /* تحديث تلقائي بس والصفحة زي ما هي: أول لمسة أو أول حرف من المستخدم بتلغي الريلود التلقائي
-       وتحوّله لشريط قابل للضغط، عشان ما نضيّعش شغل نصّه (تشييك في الجدول، معاينة استيراد، ترتيب، قراءة ثم كتابة). */
-    var touched = false;
-    function markTouched() { touched = true; }
-    try {
-        window.addEventListener('pointerdown', markTouched, true);
-        window.addEventListener('keydown', markTouched, true);
-    } catch (e) {}
-    function userBusy() {
-        try {
-            if (touched) return true;
-            if (window.__aqariFormDirty === true) return true;
-            var a = document.activeElement;
-            if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable)) return true;
-        } catch (e) {}
-        return false;
-    }
     function go(nb) { var u = new URL(location.href); u.searchParams.set('_b', nb); u.searchParams.set('_t', String(Date.now())); location.replace(u.toString()); }
     function banner(nb, msg, clickable) {
         var d = document.getElementById('aqariUpdBar');
@@ -705,21 +347,13 @@ window.__AQARI_BUILD = 'e1af8e0';
     }
     function check(auto) {
         fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
-            /* INSTR: نتيجة فحص النسخة — البناء اللي لقاه، والبناء اللي إحنا عليه، وهل قرر يعمل ريلود. */
-            try { if (window.__aqariInstrFlush) window.__aqariInstrFlush({ k: 'GUARD', found: (j && j.build) || null, mine: B, willReload: !!(j && j.build && j.build !== B), at: Math.round(performance.now()) }); } catch (e) {}
             if (!j || !j.build) return;
             var fromUrl = null; try { fromUrl = new URL(location.href).searchParams.get('_b'); } catch (e) {}
-            if (j.build === B) { try { sessionStorage.removeItem(K); } catch (e) {} return; }
-            if (fromUrl === j.build) return;
+            if (j.build === B || fromUrl === j.build) { try { sessionStorage.removeItem(K); } catch (e) {} return; }
             var tried = null; try { tried = sessionStorage.getItem(K); } catch (e) {}
             /* إعادة تحميل تلقائية مرة واحدة بس، ومن لينك نضيف (من غير _b). لو اللينك جاي من تحديث قبل كده
                منعملش ريلود تاني حتى لو المتصفح رافض يخزن sessionStorage — كده مستحيل يحصل ريلود متكرر. */
-            /* جهاز أول مرة يشوف النظام: بنسجّل البناء وبنقف مكاننا، مفيش ريلود أول زيارة. */
-            var seen = null; try { seen = localStorage.getItem('aqari_demo1e387::aqari_build_seen'); } catch (e) {}
-            if (!seen) { try { localStorage.setItem('aqari_demo1e387::aqari_build_seen', j.build); } catch (e) {} return; }
-            if (seen !== j.build) { try { localStorage.setItem('aqari_demo1e387::aqari_build_seen', j.build); } catch (e) {} }
-            /* الريلود التلقائي مرة واحدة لكل بناء، وبس لو الصفحة ما اتلمستش ولسه مفيش حد بيكتب */
-            if (auto && !fromUrl && tried !== j.build && !userBusy()) { try { sessionStorage.setItem(K, j.build); } catch (e) {} if (window.__aqariStep) window.__aqariStep('version-reload', j.build); go(j.build); return; }
+            if (auto && !fromUrl && tried !== j.build) { try { sessionStorage.setItem(K, j.build); } catch (e) {} if (window.__aqariStep) window.__aqariStep('version-reload', j.build); go(j.build); return; }
             /* جربنا ريلود للنسخة دي وبعدنا لسه على القديمة: السيرفر لسه بيوزع، منعملش ريلود تاني ولا نزعج المستخدم */
             if (tried === j.build) { banner(j.build, 'السيرفر لسه بيوزع النسخة الجديدة، جرّب بعد دقيقة', false); return; }
             banner(j.build);
@@ -727,9 +361,6 @@ window.__AQARI_BUILD = 'e1af8e0';
     }
     check(true);
     document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - last > 300000) { last = Date.now(); check(false); } });
-    /* نقطة واحدة للتحديث: الـservice worker بينده عليها لما بناء جديد ياخد السيطرة،
-       فمفيش مسار تاني بيعمل ريلود لوحده (ومفيش ريلود مزدوج). */
-    window.__aqariUpdateCheck = function (auto) { try { check(auto !== false); } catch (e) {} };
 })();
 </script>
 <script>
@@ -978,7 +609,9 @@ function buildSyntheticQuerySnap(docsList, colName = "") {
 /* بصمة نسخة الكاش: المدخل اللي اتكتب بنسخة الكاش الحالية بس هو اللي بنثق فيه.
    مدخل قديم (من غير البصمة) أو مش متسق مع فلتر الحالة اللي في اسمه مستحيل يكون
    نتيجة الاستعلام ده، فبنعامله كأنه مش موجود: أول قراءة تيجي من الشبكة زي أي كاش
-   فاضي — نفس القراءة اللي كانت هتحصل لو الكاش مكانش موجود، يعني مفيش قراءة زيادة. */
+   فاضي — نفس القراءة اللي كانت هتحصل لو الكاش مكانش موجود، يعني مفيش قراءة زيادة.
+   (السبب: بروفايل فيه كاش من نسخة قديمة كان بيترسم منه جدول ناقص، والأرقام فوقه
+   بتطلع أصفار واثقة ومحدش بيرجع يقرأ من الشبكة.) */
 const CACHE_ENTRY_V = 1;
 function cacheEntryTrusted(key, parsed) {
     try {
@@ -1011,8 +644,8 @@ function readCacheEntry(key, colName) {
         const stamps = getLocalStamps();
         if (colName && stamps[colName] && parsed.t < stamps[colName]) return null;
         if (!cacheEntryTrusted(key, parsed)) return null;
-        /* لا نثق في نتيجة استعلام محفوظة فاضية: قراءة واحدة فاضية (أوفلاين، أو سيرفر رجّع صفر
-           لحظياً) كانت بتتخزن وتتقدم للشاشة 6 ساعات، فالشاشة تفضل صفر وحدة والبيانات موجودة. */
+        /* لا نثق في نتيجة استعلام محفوظة فاضية: قراءة واحدة فاضية (أوفلاين، أو لسه مش متزامنة)
+           كانت بتتخزن وتتقدم للشاشة 6 ساعات، فالشاشة تفضل صفر وحدة والبيانات موجودة على السيرفر. */
         if (parsed.isDoc === false && Array.isArray(parsed.docs) && parsed.docs.length === 0) return null;
         return parsed;
     } catch (e) { return null; }
@@ -1037,132 +670,82 @@ function readStaleCacheEntry(key, colName) {
         const stamps = getLocalStamps();
         if (colName && stamps[colName] && parsed.t < stamps[colName]) return null;
         if (!cacheEntryTrusted(key, parsed)) return null;
-        /* لا نثق في نتيجة استعلام محفوظة فاضية: قراءة واحدة فاضية (أوفلاين، أو سيرفر رجّع صفر
-           لحظياً) كانت بتتخزن وتتقدم للشاشة 6 ساعات، فالشاشة تفضل صفر وحدة والبيانات موجودة. */
+        /* لا نثق في نتيجة استعلام محفوظة فاضية: قراءة واحدة فاضية (أوفلاين، أو لسه مش متزامنة)
+           كانت بتتخزن وتتقدم للشاشة 6 ساعات، فالشاشة تفضل صفر وحدة والبيانات موجودة على السيرفر. */
         if (parsed.isDoc === false && Array.isArray(parsed.docs) && parsed.docs.length === 0) return null;
         return parsed;
     } catch (e) { return null; }
 }
 
-/* فهرس مفاتيح الكاش: كل مفتاح ووقته وحجمه من الفهرس بس، ومفيش أي قراءة لقيمة مفتاح
-   في المسار الساخن. الفهرس بيتحفظ من غير تمشيط، ولو مساحته ما ساعدتش بنشيل الأقدم
-   من الفهرس نفسه. سقف إجمالي للكاش عشان ما نرجعش للكوتا تاني. */
+/* فهرس مفاتيح الكاش: بدل ما التخزين يمتلي ونقرأ قيمة كل مفتاح كاش (مئات الكيلوبايتات لكل واحد)
+   عشان نعرف الأقدم، بنحتفظ بجدول صغير: مفتاح -> وقت الكتابة. التمشيط الكامل بيفضل كخطة بديلة
+   مرة واحدة بس لو الفهرس مش موجود (كاش قديم من نسخة قبل التحديث). */
 const CACHE_INDEX_KEY = "aqari_demo1e387::aqari_fcache_index_v3";
-const CACHE_CAP_BYTES = 2500000; // سقف الكاش كله (حروف)؛ الأقدم بيتشال أول ما نعديه
-let __cacheIdx = null;
-let __cacheIdxTotal = 0;
 function readCacheIndex() {
-    if (__cacheIdx) return __cacheIdx;
-    let o = {};
     try {
         const raw = localStorage.getItem(CACHE_INDEX_KEY);
-        const parsed = raw ? JSON.parse(raw) : null;
-        if (parsed && typeof parsed === "object") o = parsed;
-    } catch (e) { o = {}; }
-    __cacheIdx = o;
-    __cacheIdxTotal = 0;
-    for (const k in o) { if (o[k] && o[k].s) __cacheIdxTotal += o[k].s; }
-    return __cacheIdx;
+        const o = raw ? JSON.parse(raw) : null;
+        return (o && typeof o === "object") ? o : {};
+    } catch (e) { return {}; }
 }
-/* بيشيل الأقدم من الفهرس لحد ما الإجمالي يبقى <= limit. من غير أي قراءة لقيم المفاتيح. */
-function evictTo(limit, exceptKey) {
-    const idx = readCacheIndex();
-    if (__cacheIdxTotal <= limit) return 0;
-    const items = [];
-    for (const k in idx) {
-        if (k.indexOf(CACHE_PREFIX) !== 0 || k === exceptKey) continue;
-        items.push({ k: k, t: (idx[k] && idx[k].t) || 0, s: (idx[k] && idx[k].s) || 0 });
-    }
-    items.sort(function (a, b) { return a.t - b.t; });
-    let removed = 0;
-    for (let i = 0; i < items.length && __cacheIdxTotal > limit; i++) {
-        try { localStorage.removeItem(items[i].k); } catch (e) {}
-        __cacheIdxTotal -= items[i].s;
-        delete idx[items[i].k];
-        removed++;
-    }
-    return removed;
+function writeCacheIndex(o) {
+    try { localStorage.setItem(CACHE_INDEX_KEY, JSON.stringify(o)); } catch (e) {}
 }
-function writeCacheIndex() {
-    for (let attempt = 0; attempt < 3; attempt++) {
-        try { localStorage.setItem(CACHE_INDEX_KEY, JSON.stringify(__cacheIdx)); return true; } catch (e) {}
-        if (!evictTo(__cacheIdxTotal - 2048, null)) break;
-    }
-    return false;
-}
-function noteCacheKey(k, t, size) {
-    const idx = readCacheIndex();
-    const prev = (idx[k] && idx[k].s) || 0;
-    idx[k] = { t: t || Date.now(), s: size || 0 };
-    __cacheIdxTotal += (size || 0) - prev;
-    writeCacheIndex();
-}
-function dropCacheKey(k) {
-    try { localStorage.removeItem(k); } catch (e) {}
-    const idx = readCacheIndex();
-    if (idx[k]) { __cacheIdxTotal -= (idx[k].s || 0); delete idx[k]; writeCacheIndex(); }
-}
-/* تنضيف لمرة واحدة عند الإقلاع: أي مفتاح كاش مش في الفهرس (مخلفات نسخة قديمة)
-   بيتشال باسمه وبس، من غير قراءة قيمته. */
-function pruneOrphanCache() {
+function noteCacheKey(k, t) {
     try {
         const idx = readCacheIndex();
-        /* أمان: الفهرس لو فاضي (أول إقلاع بعد ما الفهرس اتضاف، أو الفهرس نفسه اتضاع)
-           مفيش حاجة تتشال — كنا بنمسح كاش سليم بالكامل وبنرجّع قراءات من الشبكة من
-           غير سبب. بدل المسح بنتبنّى المفاتيح الموجودة في الفهرس (وقتها من نصّها،
-           وحجمها) عشان تفضل قابلة للطرد بعد كده بالسقف. */
-        let known = 0;
-        for (const kk in idx) { if (kk.indexOf(CACHE_PREFIX) === 0) known++; }
-        if (!known) {
-            let adopted = 0;
-            for (let i = 0; i < localStorage.length; i++) {
-                const ak = localStorage.key(i);
-                if (!ak || ak.indexOf(CACHE_PREFIX) !== 0) continue;
-                const raw = localStorage.getItem(ak) || "";
-                let at = 0;
-                try { const o = JSON.parse(raw); at = (o && o.t) || 0; } catch (e) { at = 0; }
-                idx[ak] = { t: at, s: raw.length };
-                __cacheIdxTotal += raw.length;
-                adopted++;
-            }
-            if (adopted) writeCacheIndex();
-            return;
-        }
-        const orphans = [];
-        for (let i = 0; i < localStorage.length; i++) {
-            const k = localStorage.key(i);
-            if (!k || k.indexOf(CACHE_PREFIX) !== 0) continue;
-            if (!idx[k]) orphans.push(k);
-        }
-        for (let j = 0; j < orphans.length; j++) { try { localStorage.removeItem(orphans[j]); } catch (e) {} }
+        idx[k] = t || Date.now();
+        writeCacheIndex(idx);
     } catch (e) {}
 }
+function evictOldCache(exceptKey) {
+    try {
+        var idx = readCacheIndex();
+        var items = [];
+        for (var k in idx) {
+            if (!k || k.indexOf(CACHE_PREFIX) !== 0 || k === exceptKey) continue;
+            items.push({ k: k, t: idx[k] || 0 });
+        }
+        if (!items.length) {
+            for (var i = 0; i < localStorage.length; i++) {
+                var k2 = localStorage.key(i);
+                if (!k2 || k2.indexOf(CACHE_PREFIX) !== 0 || k2 === exceptKey) continue;
+                var raw = localStorage.getItem(k2) || "";
+                var m = raw.slice(-160).match(/"t":([0-9]{10,})/g);
+                var t2 = (m && m.length) ? (parseInt(m[m.length - 1].slice(4), 10) || 0) : 0;
+                items.push({ k: k2, t: t2 });
+                idx[k2] = t2;
+            }
+            if (items.length) writeCacheIndex(idx);
+        }
+        items.sort(function (a, b) { return a.t - b.t; });
+        var n = Math.max(1, Math.ceil(items.length / 4));
+        for (var j = 0; j < n && j < items.length; j++) {
+            try { localStorage.removeItem(items[j].k); } catch (e2) {}
+            delete idx[items[j].k];
+        }
+        if (n) writeCacheIndex(idx);
+        return items.length;
+    } catch (e) { return 0; }
+}
+
 function safeSetItem(k, v) {
-    readCacheIndex(); // لازم الأول: الإجمالي بيتحسب من الفهرس، ولو كان صفر بيتحوّل لمسح كامل
-    const size = v ? v.length : 0;
-    if (__cacheIdxTotal + size > CACHE_CAP_BYTES) { evictTo(Math.max(0, CACHE_CAP_BYTES - size), k); writeCacheIndex(); }
     try { localStorage.setItem(k, v); return true; } catch (e) {}
-    // محاولة واحدة زيادة بس، بعد تفريغ مساحة كافية من الفهرس
-    evictTo(Math.max(0, __cacheIdxTotal - size), k);
-    writeCacheIndex();
-    try { localStorage.setItem(k, v); return true; } catch (e2) {}
-    // فشلت: المدخل بيتشال ونكمل. مفيش ٤ محاولات ولا تمشيط.
-    dropCacheKey(k);
+    for (var i = 0; i < 4; i++) {
+        var left = evictOldCache(k);
+        try { localStorage.setItem(k, v); return true; } catch (e2) {}
+        if (!left) break;
+    }
+    try { localStorage.removeItem(k); } catch (e3) {}
     return false;
 }
 
 function writeCacheEntry(key, colName, payload) {
     try {
         const entry = { ...payload, t: Date.now(), col: colName, v: CACHE_ENTRY_V };
-        const v = JSON.stringify(entry);
-        const full = CACHE_PREFIX + key;
-        if (safeSetItem(full, v)) noteCacheKey(full, entry.t, v.length);
+        if (safeSetItem(CACHE_PREFIX + key, JSON.stringify(entry))) noteCacheKey(CACHE_PREFIX + key, entry.t);
     } catch (e) {}
 }
-
-/* مرة واحدة عند الإقلاع: الفهرس بيتقرا، وبعدها بيتشال أي مفتاح كاش قديم مش فيه
-   (مخلفات النسخة اللي قبل الفهرس) باسمه وبس، عشان يفضل قابل للطرد بعد كده. */
-try { readCacheIndex(); pruneOrphanCache(); } catch (e) {}
 
 function invalidateCollectionCache(colName) {
     try {
@@ -1292,22 +875,16 @@ async function fetchAndCacheKey(key, target, meta) {
                 return buildSyntheticDocSnap(entry.id, entry.data, entry.exists, meta.col);
             } else {
                 const snap = await realFirestore.getDocs(target);
-                /* fromCache معناها إن النتيجة راجعة من الكاش المحلي، مش من السيرفر — وده بيحصل
-                   لما النقل واقع، وgetDocs بترجع نتيجة فاضية في الحالة دي. قراءة زي دي مش بيانات
-                   جديدة: مبنكتبش مدخل كاش (وإلا الفاضي يتخزن كأنه طازة والصفحة تفضل فاضية)،
-                   ومبنعلّمش __propsValidated (وإلا مسار «…» ثم «؟» في features.js مايشتغلش
-                   والهيدر يطبع صفر واثق). لو رجعت من السيرفر وفاضية، بتتكتب عادي. */
-                const __fromCache = !!(snap && snap.metadata && snap.metadata.fromCache);
                 /* العلامة دي معناها «الأرقام جت من قراءة سيرفر مؤكدة»، فمتتحددش على قراءة
                    المباع/المحجوز بس (نفس الكولكشن، استعلام تاني) وإلا الهيدر يطبع صفر واثق. */
-                if (meta.col === "properties" && String(key).indexOf('متاح') !== -1 && !__fromCache) window.__propsValidated = true;
+                if (meta.col === "properties" && String(key).indexOf('متاح') !== -1) window.__propsValidated = true;
                 logRadar(meta.col, snap.size || 1, "getDocs", false);
                 const docsArr = [];
                 snap.forEach(d => docsArr.push({ id: d.id, data: sanitizeForCache(d.data()) }));
                 const entry = { isDoc: false, docs: docsArr };
-                /* ونفس السبب عند الكتابة: قراءة سيرفر رجعت فاضية ما تكتبش فوق نسخة سليمة.
-                   قراءة فاضية تفضل قراءة سيرفر في كل مرة بدل ما تقفل الشاشة 6 ساعات. */
-                if (!__fromCache && docsArr.length > 0) writeCacheEntry(key, meta.col, entry);
+                /* نفس السبب من ناحية الكتابة: نتيجة فاضية ما تكتبش فوق نسخة سليمة. قراءة فاضية
+                   تفضل قراءة سيرفر في كل مرة بدل ما تتخزن وتقفل الشاشة 6 ساعات. */
+                if (docsArr.length > 0) writeCacheEntry(key, meta.col, entry);
                 if (SWR_COLS[meta.col]) {
                     try { window.dispatchEvent(new CustomEvent('aqari:swr', { detail: { col: meta.col, key: key, snap: buildSyntheticQuerySnap(docsArr, meta.col) } })); } catch (e) {}
                 }
@@ -1386,11 +963,7 @@ function ensureGlobalHeartbeat(dbInst) {
     globalDbInstance = dbInst;
     try {
         const hbRef = realFirestore.doc(dbInst, "settings", "globalUpdate");
-        /* نفس مُغلِّف مستمعي الفحص: بيسجّل اسم المستمع ووقت بدايته، فالفراغ اللي يحصل
-           جوه النبضة يتنسب لها. لو الفحص مقفول (مفيش ?probe=1) بيمر زي ما هو. */
-        const hbRaw = function () { return realFirestore.onSnapshot.apply(realFirestore, arguments); };
-        const hbListen = window.__aqariSnapWrap ? window.__aqariSnapWrap(hbRaw, "index") : hbRaw;
-        hbListen(hbRef, (snap) => {
+        realFirestore.onSnapshot(hbRef, (snap) => {
             logRadar("settings", 1, "heartbeat", false);
             if (!snap.exists()) return;
             const data = snap.data() || {};
@@ -1844,55 +1417,23 @@ window.onerror = function(message, source, lineno, colno, error) {
 // 💡 بوابة العميل: فحص الرابط المخصص وإظهار البوابة مباشرةً
 document.addEventListener('DOMContentLoaded', async () => {
     const urlParams = new URLSearchParams(window.location.search);
-    if (!urlParams.has('portal')) return;
-
-    // إظهار بوابة العميل وإخفاء باقي النظام وحجب شاشات التحميل
-    document.getElementById('customerPortalSection').classList.remove('hidden');
-    document.getElementById('customerPortalSection').classList.add('flex');
-    if (document.getElementById('initialLoader')) document.getElementById('initialLoader').style.display = 'none';
-    /* السبلاش مش جزء من الكشف: بنقفله فوراً بدل ما يقعد 30 ثانية مستني إقلاع مش جاي. */
-    try {
-        var __sp = document.getElementById('aqariSplash');
-        if (__sp) { __sp.classList.add('aqs-out'); document.documentElement.classList.remove('aqs-on'); setTimeout(function () { if (__sp.parentNode) __sp.parentNode.removeChild(__sp); }, 320); }
-    } catch (e) {}
-
-    var portalBody = document.getElementById('portalBody');
-    var portalChip = document.getElementById('portalBuyerChip');
-    var portalErr = document.getElementById('portalErrorPanel');
-    var portalReason = document.getElementById('portalErrorReason');
-    var portalRetry = document.getElementById('portalRetryBtn');
-
-    /* لوحة الخطأ: بتحل مكان الكشف بدل ما تفضل شاشة نصها "جاري التحميل..." ومفيش قدام العميل أي حاجة يعملها */
-    function showPortalError(msg) {
-        if (portalBody) portalBody.classList.add('hidden');
-        if (portalChip) portalChip.classList.add('hidden');
-        if (portalReason) portalReason.textContent = msg;
-        if (portalErr) portalErr.classList.remove('hidden');
-    }
-    function hidePortalError() {
-        if (portalErr) portalErr.classList.add('hidden');
-        if (portalBody) portalBody.classList.remove('hidden');
-        if (portalChip) portalChip.classList.remove('hidden');
-    }
-
-    async function loadPortal() {
-        var propId = '';
-        try { propId = atob(urlParams.get('portal')); } catch (e) { propId = ''; }
-        if (!propId) {
-            showPortalError('الرابط اللي فتحته مش صالح. راجع الرابط اللي وصلك، أو اطلب رابط جديد من خدمة العملاء.');
-            return;
-        }
-        hidePortalError();
+    if (urlParams.has('portal')) {
+        // إظهار بوابة العميل وإخفاء باقي النظام وحجب شاشات التحميل
+        document.getElementById('customerPortalSection').classList.remove('hidden');
+        document.getElementById('customerPortalSection').classList.add('flex');
+        if (document.getElementById('initialLoader')) document.getElementById('initialLoader').style.display = 'none';
+        
         try {
+            const propId = atob(urlParams.get('portal')); // فك تشفير الكود
             const { doc, getDoc } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
             const { db } = await import('./firebase-config.js');
-
+            
             const snap = await getDoc(doc(db, 'properties', propId));
             if (!snap.exists()) {
-                showPortalError('مفيش بيانات متاحة للوحدة دي. ممكن الرابط يكون قديم أو الوحدة اتشالت. جرّب "إعادة المحاولة"، ولو المشكلة استمرت تواصل مع خدمة العملاء.');
+                alert("عفواً، لا يوجد بيانات متاحة حالياً لهذه الوحدة.");
                 return;
             }
-
+            
             const prop = snap.data();
             document.getElementById('portalBuyerName').innerText = prop.buyerName || 'عميلنا العزيز';
             document.getElementById('portalUnitCode').innerText = prop.code;
@@ -1946,18 +1487,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             
             if (hasLate) document.getElementById('portalLateAlert').classList.remove('hidden');
+            
         } catch (e) {
             console.error("Portal Error:", e);
-            showPortalError('حصلت مشكلة في تحميل بيانات الكشف. اتأكد من اتصال الإنترنت وجرّب "إعادة المحاولة". لو المشكلة استمرت تواصل مع خدمة العملاء.');
         }
     }
-
-    if (portalRetry) portalRetry.addEventListener('click', function () { loadPortal(); });
-    loadPortal();
 });
 </script>
-    <link class="program-favicon" rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
-    <link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png">
+    <link class="program-favicon" rel="icon" type="image/png" href="apple-touch-icon.png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#164f63">
@@ -1966,90 +1503,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     <meta name="apple-mobile-web-app-title" content="عقاري اليوم">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
     
-            <!-- مكتبات التقارير/التصدير: تُحمَّل في الخلفية بعد أول رسم بدل ما تعطّل إقلاع الصفحة -->
-    <script>
-    (function () {
-        var LIBS = {
-            xlsx:     { src: 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', integrity: 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw' },
-            chart:    { src: 'https://cdn.jsdelivr.net/npm/chart.js@4.6.2', integrity: 'sha384-wFIO1nJgUOP2XDesMi2Xqyej8+jLnzOfBrJbdvz7Pp+UI88xOiL08fKFupi2KqR0' },
-            html2pdf: { src: 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js', integrity: 'sha384-Yv5O+t3uE3hunW8uyrbpPW3iw6/5/Y7HitWJBLgqfMoA36NogMmy+8wWZMpn3HWc' }
-        };
-        var LABEL = { xlsx: 'الإكسيل', chart: 'الرسوم البيانية', html2pdf: 'ملفات PDF' };
-        var pending = {};
-        var failures = {};
-        var timedOut = {};
-        window.__aqLibFailed = failures;
-        window.__aqLibTimeoutMs = 12000;
-        function inject(name) {
-            var meta = LIBS[name];
-            var p = new Promise(function (resolve, reject) {
-                var s = document.createElement('script');
-                s.src = meta.src;
-                s.integrity = meta.integrity;
-                s.crossOrigin = 'anonymous';
-                s.async = true;
-                s.onload = function () { resolve(true); };
-                s.onerror = function () {
-                    failures[name] = (failures[name] || 0) + 1;
-                    delete pending[name];           // الفشل يسمح بطلب جديد عند الضغطة القادمة
-                    reject(new Error('lib-failed:' + name));
-                };
-                document.head.appendChild(s);
-            });
-            // لا رفض غير مُعالج: كل وعد محفوظ له معالج، والمستهلك يضع catch دائماً
-            p.catch(function () {});
-            return p;
-        }
-        // وعد واحد لكل مكتبة. الحد الزمني للانتظار فقط: الطلب يظل معلقاً ولا يُعاد إرساله بضغطة جديدة
-        window.__aqLib = function (name, timeoutMs) {
-            var base = pending[name] || (pending[name] = inject(name));
-            var ms = timeoutMs === undefined ? window.__aqLibTimeoutMs : timeoutMs;
-            if (!ms) return base;
-            return Promise.race([base, new Promise(function (_, rej) {
-                setTimeout(function () { timedOut[name] = true; rej(new Error('lib-timeout:' + name)); }, ms);
-            })]);
-        };
-        function notify(name, kind) {
-            var label = LABEL[name] || name;
-            var msg;
-            if (kind === 'failed') { msg = 'تعذّر تحميل مكتبة ' + label + '. اضغط تاني لمحاولة تحميل جديدة.'; }
-            else if (kind === 'timeout') { msg = 'تحميل مكتبة ' + label + ' بطيء. جرّب تاني بعد شوية، ولو استمر راجع الاتصال بالإنترنت.'; }
-            else { msg = 'مكتبة ' + label + ' لسه بتتحمّل. استنى لحظة وجرّب الضغط تاني.'; }
-            if (window.showToast) { window.showToast(msg, kind === 'pending' ? 'info' : 'error'); }
-            else { alert(msg); }
-        }
-        // opts: { onReady, isStillCurrent } للرسم البياني فقط.
-        // كل المسارات الأخرى (تصدير، استيراد، تيمبلت، PDF) لا تُنفَّذ مؤجلاً أبداً: رسالة + ضغطة جديدة من المستخدم.
-        window.__aqLibNeeded = function (name, opts) {
-            opts = opts || {};
-            var deferred = typeof opts.onReady === 'function' && typeof opts.isStillCurrent === 'function';
-            var state = failures[name] ? 'failed' : (timedOut[name] ? 'timeout' : 'pending');
-            if (!deferred) {
-                // رسالة فورية، ورسالة تانية لو التحميل فشل أو انتهت مدة الانتظار (من غير ما نطلب إعادة تحميل الصفحة)
-                window.__aqLib(name).catch(function () { notify(name, failures[name] ? 'failed' : 'timeout'); });
-                if (state !== 'failed') notify(name, state);   // بعد فشل سابق: رسالة واحدة بنتيجة المحاولة الجديدة
-                return;
-            }
-            window.__aqLib(name).then(function () {
-                var ok = false;
-                try { ok = opts.isStillCurrent() === true; } catch (e) { ok = false; }
-                if (!ok) return;                        // التقرير اتقفل أو اتغيّر أو الصلاحية اتغيّرت: لا تنفيذ
-                try { opts.onReady(); } catch (e) { notify(name, 'failed'); }
-            }).catch(function () { notify(name, failures[name] ? 'failed' : 'timeout'); });
-        };
-        window.__aqLibWarm = function () {
-            ['xlsx', 'chart', 'html2pdf'].forEach(function (n) { window.__aqLib(n).catch(function () {}); });
-        };
-        if (document.readyState === 'complete') setTimeout(window.__aqLibWarm, 200);
-        else window.addEventListener('load', function () { setTimeout(window.__aqLibWarm, 200); });
-    })();
-    </script>
-
-            
+        <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2" integrity="sha384-wFIO1nJgUOP2XDesMi2Xqyej8+jLnzOfBrJbdvz7Pp+UI88xOiL08fKFupi2KqR0" crossorigin="anonymous"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" integrity="sha384-Yv5O+t3uE3hunW8uyrbpPW3iw6/5/Y7HitWJBLgqfMoA36NogMmy+8wWZMpn3HWc" crossorigin="anonymous"></script>
+    
   <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=c438cfb">
+<link rel="stylesheet" href="style.css?v=af6e326">
 <style>
    /* تحسين جودة الخطوط والقراءة + خلفية لايت مود دافئة ومريحة للعين */
     body { 
@@ -2370,248 +1831,46 @@ document.addEventListener('DOMContentLoaded', async () => {
         display: inline-block !important;
     }
 </style>
-    <script src="excel_style.js?v=c438cfb"></script>
-    <script src="state.js?v=c438cfb"></script>
-    <script>
-    /* بوابة العميل: ui.js مايتحمّلش على مسار الكشف. هو اللي بيشغّل مؤقّت كل 3 ثواني
-       (بيقرا getComputedStyle للّودر = layout) وبيحمّل assistant.js و whatsnew.js و user_limit.js.
-       الكشف مابيستخدمش أي دالة منّه. بره مسار الكشف بيتحمّل زي ما كان، بنفس ترتيب المستند. */
-    if (!window.__AQARI_PORTAL) {
-        document.write('<script src="ui.js?v=c438cfb"><\/script>');
-    }
-    </script>
+    <script src="excel_style.js?v=af6e326"></script>
+    <script src="state.js?v=af6e326"></script>
+    <script src="ui.js?v=af6e326"></script>
     
-    <script type="module" src="inventory.js?v=c438cfb"></script>
+    <script type="module" src="inventory.js?v=af6e326"></script>
     
-    <script type="module" src="reports.js?v=c438cfb"></script>
+    <script type="module" src="reports.js?v=af6e326"></script>
     
     
-    <script type="module" src="plans_guard.js?v=c438cfb"></script>
-    <script type="module" src="building_import.js?v=c438cfb"></script>
+    <script type="module" src="plans_guard.js?v=af6e326"></script>
+    <script type="module" src="building_import.js?v=af6e326"></script>
     <script>
 /* تحميل موديولات التطبيق بإصدار البيلد نفسه: قبل كده كانت مثبتة على أرقام ثابتة
-   (auth.js?v=c438cfb ...) فالتحديث مكنش بيوصل للمتصفحات اللي عندها نسخة قديمة في الكاش. */
+   (auth.js?v=af6e326 ...) فالتحديث مكنش بيوصل للمتصفحات اللي عندها نسخة قديمة في الكاش. */
 (function () {
-    /* بوابة العميل: مفيش تحميل لموديولات التطبيق. الكشف بيقرأ مستنده لوحده. */
-    if (window.__AQARI_PORTAL) return;
     var B = window.__AQARI_BUILD || '1';
-    /* ختم خاص لملف واحد لما يتغير لوحده من غير ما البيلد كله يتحرك: auth.js هنا متحدث
-       (إصلاح الدخول المتكرر) فلازم المتصفح مايجيبش النسخة القديمة من الكاش. */
-    var XTRA = { 'auth.js': 'c' };
     ['auth.js', 'admin.js', 'finance.js', 'features.js'].forEach(function (f) {
         var s = document.createElement('script');
         s.type = 'module';
-        s.src = f + '?v=' + encodeURIComponent(B + (XTRA[f] || ''));
+        s.src = f + '?v=' + encodeURIComponent(B);
         document.head.appendChild(s);
     });
 })();
 </script>
-    <script type="module" src="brokers.js?v=c438cfb"></script>
+    <script type="module" src="brokers.js?v=af6e326"></script>
 
-<link rel="stylesheet" href="tailwind.css?v=c438cfb">
-<link rel="stylesheet" href="theme_cool.css?v=c438cfb">
-<link rel="stylesheet" href="mobile_fix.css?v=c438cfb">
+<link rel="stylesheet" href="tailwind.css?v=af6e326">
 </head>
 <!-- تغيير الخلفية للون رصاصي مريح للعين -->
 <body class="bg-[#f8fafc] text-right font-sans text-slate-800">
-<!-- =====================================================================
-     AQARI SPLASH - four-beat opening (approved by the user Dec 11 2026, "زي الفل")
-     One CSS block and one script block, both labelled, both removable in one
-     commit: delete everything between the two AQARI SPLASH markers.
-     Phone and desktop, each with its own lockup size. Once per day per
-     device (localStorage aqari_splash_day holds the local calendar date and
-     rolls over at local midnight). It never delays the app: it sits on top
-     while the app boots and leaves on the boot-ready step but never before 2.5s, so the approved
-     sequence always plays to its final frame; if boot is slower it holds the
-     settled final frame until ready; hard ceiling 4.0s so nobody is trapped. Static lockup under prefers-reduced-motion.
-     Only transform and opacity are animated, so it stays composited on a
-     mid-range Android: ten cards, one rotating container, no shadows/filters.
-     At desktop widths the same lockup replaces the bare loading line, bigger.
-     ===================================================================== -->
-<style id="aqariSplashCss">
-#aqariSplash{position:fixed;inset:0;z-index:10001;background:linear-gradient(180deg,#EFEDE6 0%,#E8E5DF 100%);
-  font-family:Cairo,system-ui,-apple-system,sans-serif;--aqs-slate:#3D5A78;--aqs-ink:#253038;overflow:hidden;
-  transition:opacity .28s ease;will-change:opacity}
-#aqariSplash.aqs-out{opacity:0;pointer-events:none}
-#aqariSplash .aqs-stage{position:absolute;left:50%;top:47%;width:520px;height:460px;margin:-230px 0 0 -260px}
-#aqariSplash .aqs-anim{animation-duration:2.5s;animation-fill-mode:both;animation-timing-function:linear;will-change:transform,opacity}
-#aqariSplash .aqs-ring{position:absolute;left:50%;top:50%;width:0;height:0;animation-name:aqsRing}
-#aqariSplash .aqs-card{position:absolute;left:-15px;top:-20px;width:30px;height:40px;border-radius:4px;
-  background:#FAF9F6;border:1px solid #C4BEB1;animation-name:aqsCard}
-#aqariSplash .aqs-card:after{content:"";position:absolute;left:3px;right:3px;top:6px;height:1px;background:#CDC8BD;
-  box-shadow:0 4px 0 #CDC8BD,0 8px 0 #CDC8BD}
-#aqariSplash .aqs-spark{position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;
-  border-radius:50%;background:var(--aqs-slate);animation-name:aqsSpark}
-#aqariSplash .aqs-logo{position:absolute;left:50%;top:50%;width:150px;height:150px;margin:-75px 0 0 -75px;
-  border-radius:34px;background:var(--aqs-slate);display:grid;place-items:center;overflow:hidden;animation-name:aqsLogo}
-#aqariSplash .aqs-logo svg{width:150px;height:150px;display:block}
-#aqariSplash .aqs-band{position:absolute;top:-20%;left:0;width:56px;height:140%;
-  background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.62),rgba(255,255,255,0));animation-name:aqsBand}
-#aqariSplash .aqs-word{position:absolute;left:50%;top:50%;margin-top:84px;display:flex;align-items:baseline;gap:10px;
-  direction:rtl;white-space:nowrap;animation-name:aqsWord}
-#aqariSplash .aqs-word b{font-size:54px;font-weight:800;color:var(--aqs-ink);letter-spacing:-.2px;line-height:1}
-#aqariSplash .aqs-word i{font-style:normal;font-size:38px;font-weight:800;color:var(--aqs-slate);letter-spacing:.6px;line-height:1}
-#aqariSplash .aqs-load{position:absolute;left:0;right:0;top:calc(47% + 168px);display:flex;align-items:center;justify-content:center;
-  gap:8px;font-size:12px;color:#5B656D}
-#aqariSplash .aqs-sp{width:9px;height:9px;border-radius:50%;border:2px solid rgba(61,90,120,.22);
-  border-top-color:#3D5A78;animation:aqsSpin 900ms linear infinite}
-@keyframes aqsSpin{to{transform:rotate(360deg)}}
-@keyframes aqsRing{0%{opacity:0;transform:rotate(0deg) scale(1)}
-  8%{opacity:1;transform:rotate(0deg) scale(1)}
-  36%{opacity:1;transform:rotate(150deg) scale(.42)}
-  44%{opacity:1;transform:rotate(190deg) scale(.06)}
-  50%,100%{opacity:0;transform:rotate(190deg) scale(.02)}}
-@keyframes aqsCard{0%,6%{opacity:0;transform:rotate(var(--a)) translateY(-150px)}
-  10%{opacity:1;transform:rotate(var(--a)) translateY(-150px)}
-  40%{opacity:1;transform:rotate(var(--a)) translateY(-150px)}
-  46%,100%{opacity:0;transform:rotate(var(--a)) translateY(-150px)}}
-@keyframes aqsSpark{0%,36%{opacity:0;transform:scale(.2)}
-  42%{opacity:1;transform:scale(1.5)}
-  50%{opacity:1;transform:scale(1)}
-  56%,100%{opacity:0;transform:scale(.4)}}
-@keyframes aqsLogo{0%,48%{opacity:0;transform:scale(.16)}
-  56%{opacity:1;transform:scale(1.04)}
-  62%{opacity:1;transform:scale(1)}
-  100%{opacity:1;transform:scale(1)}}
-@keyframes aqsBand{0%,60%{transform:translateX(-280%) rotate(16deg)}
-  76%,100%{transform:translateX(280%) rotate(16deg)}}
-@keyframes aqsWord{0%,64%{opacity:0;transform:translate(-50%,7px)}
-  78%,100%{opacity:1;transform:translate(-50%,0)}}
-@media (max-width:768px){
-  #aqariSplash .aqs-stage{top:46%;width:280px;height:300px;margin:-150px 0 0 -140px}
-  #aqariSplash .aqs-card{left:-10px;top:-13px;width:20px;height:26px;border-radius:3px}
-  #aqariSplash .aqs-logo{width:92px;height:92px;margin:-46px 0 0 -46px;border-radius:23px}
-  #aqariSplash .aqs-logo svg{width:92px;height:92px}
-  #aqariSplash .aqs-band{width:34px}
-  #aqariSplash .aqs-word{margin-top:50px;gap:6px}
-  #aqariSplash .aqs-word b{font-size:34px}
-  #aqariSplash .aqs-word i{font-size:24px}
-  #aqariSplash .aqs-load{top:auto;bottom:104px}
-  #aqariSplash .aqs-card{--ring:96px}
-}
-html.aqs-on #initialLoader{visibility:hidden!important}
-#aqariSplash.aqs-static .aqs-anim{animation:none!important}
-#aqariSplash.aqs-static .aqs-logo{opacity:1;transform:none}
-#aqariSplash.aqs-static .aqs-word{opacity:1;transform:translate(-50%,0)}
-@media (prefers-reduced-motion:reduce){
-  #aqariSplash .aqs-anim{animation:none!important}
-  #aqariSplash .aqs-ring,#aqariSplash .aqs-card,#aqariSplash .aqs-spark{display:none}
-  #aqariSplash .aqs-logo{opacity:1;transform:none}
-  #aqariSplash .aqs-word{opacity:1;transform:translate(-50%,0)}
-  #aqariSplash .aqs-sp{animation:none}
-}
-</style>
-<script id="aqariSplashJs">
-/* AQARI SPLASH - opening overlay. Once per day per device (local calendar
-   date, rolls over at local midnight). It sits on top while the app boots and
-   leaves on the app's own boot-ready step, never before 2.5s so the sequence
-   always reaches its last frame, holding the settled frame if boot is slower,
-   holding until the app reports ready, but releasing at 5s if boot never reported a single step (so a dead page cannot sit behind a logo), with a 30s stop as the outer limit; the app's own loader is hidden while the splash is up so it can never paint through. The app's boot logger is
-   wrapped additively to tell us the moment it reports ready; the poll below
-   stays as the fallback if that hook is ever missing. */
-(function () {
-  try {
-    var K = 'aqari_demo1e387::aqari_splash_day';
-    var d = new Date();
-    var day = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
-    var seen = null;
-    try { seen = localStorage.getItem(K); } catch (e) {}
-    /* first open of the day plays the sequence; later opens show it static */
-    var STATIC = (seen === day);
-    if (!STATIC) { try { localStorage.setItem(K, day); } catch (e) {} }
-    var FLOOR = STATIC ? 0 : 2500, CEIL = 30000;
-    var t0 = performance.now();
-    var host = document.createElement('div');
-    host.id = 'aqariSplash';
-    host.setAttribute('aria-hidden', 'true');
-    var logo = '<div class="aqs-logo aqs-anim"><svg viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#3d5a78"/>'
-      + '<path d="M32 10 54 32 32 54 10 32Z" fill="none" stroke="#fff" stroke-width="4" stroke-linejoin="round"/>'
-      + '<path d="M23 33 32 25 41 33V42H23Z" fill="#fff"/></svg>'
-      + (STATIC ? '' : '<div class="aqs-band aqs-anim"></div>') + '</div>'
-      + '<div class="aqs-word aqs-anim"><b>عقاري</b><i>ERP</i></div>';
-    if (STATIC) {
-      host.className = 'aqs-static';
-      host.innerHTML = '<div class="aqs-stage">' + logo + '</div>'
-        + '<div class="aqs-load"><div class="aqs-sp"></div><div>جاري تحميل النظام...</div></div>';
-    } else {
-      var cards = '';
-      for (var c = 0; c < 10; c++) cards += '<div class="aqs-card aqs-anim" style="--a:' + (c * 36) + 'deg"></div>';
-      host.innerHTML = '<div class="aqs-stage">'
-        + '<div class="aqs-ring aqs-anim">' + cards + '</div>'
-        + '<div class="aqs-spark aqs-anim"></div>'
-        + logo
-        + '</div>'
-        + '<div class="aqs-load"><div class="aqs-sp"></div><div>جاري تحميل النظام...</div></div>';
-    }
-    document.body.appendChild(host);
-    document.documentElement.classList.add('aqs-on');
-    window.__aqariSplashStats = { shownAt: Math.round(t0), readyAt: null, hiddenAt: null, reason: null, gate: 'day:' + day, mode: STATIC ? 'static' : 'full' };
-    var done = false, readySeen = false, sawStep = false;
-    try { if ((window.__aqariBootSteps || []).length) sawStep = true; } catch (e) {}
-    function bootReady() {
-      try {
-        var steps = window.__aqariBootSteps || [];
-        for (var i = 0; i < steps.length; i++) {
-          var s = steps[i];
-          if (s === 'ready' || (s && (s.step === 'ready' || s.n === 'ready'))) return true;
-        }
-        if (window.__AQARI_AUTH_FALLBACK === true) return true;
-      } catch (e) {}
-      return false;
-    }
-    function hide(reason) {
-      if (done) return;
-      done = true;
-      window.__aqariSplashStats.hiddenAt = Math.round(performance.now());
-      window.__aqariSplashStats.reason = reason;
-      host.classList.add('aqs-out');
-      document.documentElement.classList.remove('aqs-on');
-      setTimeout(function () { if (host.parentNode) host.parentNode.removeChild(host); }, 320);
-    }
-    function tryLeave() {
-      if (done) return;
-      var el = performance.now() - t0;
-      /* evidence that boot started, whether or not our hook got installed */
-      try { if (!sawStep && (window.__aqariBootSteps || []).length) sawStep = true; } catch (e) {}
-      /* no boot step at all within 5s: boot never started, so do not sit on a dead screen */
-      if (!sawStep && el >= 5000) { hide('no-boot-progress'); return; }
-      if (el >= CEIL) { hide('ceiling'); return; }
-      if (el >= FLOOR && (readySeen || bootReady())) {
-        window.__aqariSplashStats.readyAt = Math.round(performance.now());
-        hide('ready');
-      }
-    }
-    /* additive hook: the app's own boot logger tells us the moment it is ready */
-    try {
-      var orig = window.__aqariStep;
-      if (typeof orig === 'function' && !orig.__aqariSplashHook) {
-        var wrapped = function (name) {
-          try {
-            sawStep = true;
-            if (name === 'ready') { readySeen = true; tryLeave(); if (!done) setTimeout(tryLeave, Math.max(16, FLOOR - (performance.now() - t0))); }
-          } catch (e) {}
-          return orig.apply(this, arguments);
-        };
-        wrapped.__aqariSplashHook = 1;
-        window.__aqariStep = wrapped;
-      }
-    } catch (e) {}
-    setInterval(tryLeave, 100);
-  } catch (e) {}
-})();
-</script>
-<!-- ===================== end AQARI SPLASH ===================== -->
-
     <!-- 🎯 بوابة العميل الذكية (Customer Tracking Portal) -->
     <div id="customerPortalSection" class="hidden fixed inset-0 z-[1000000] bg-slate-50 flex-col overflow-y-auto">
         <div class="bg-navy text-white p-6 text-center shadow-lg rounded-b-[2rem] relative">
             <h1 class="text-2xl font-black italic font-serif tracking-tighter mb-1">Aqari ERP</h1>
             <p class="text-blue-200 text-xs font-bold">بوابة العميل الرقمية المخصصة</p>
-            <div id="portalBuyerChip" class="absolute -bottom-6 left-1/2 transform -translate-x-1/2 w-max bg-white text-navy font-black px-6 py-2 rounded-xl shadow-md border border-slate-100 flex items-center gap-2">
+            <div class="absolute -bottom-6 left-1/2 transform -translate-x-1/2 w-max bg-white text-navy font-black px-6 py-2 rounded-xl shadow-md border border-slate-100 flex items-center gap-2">
                 👤 كشف حساب لـ: <span id="portalBuyerName" class="text-blue-600">جاري التحميل...</span>
             </div>
         </div>
-        <div id="portalBody" class="flex-1 w-full max-w-3xl mx-auto p-6 mt-8 space-y-6">
+        <div class="flex-1 w-full max-w-3xl mx-auto p-6 mt-8 space-y-6">
             <div class="grid grid-cols-2 gap-4">
                 <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 text-center">
                     <p class="text-[10px] text-slate-400 font-bold mb-1">الوحدة المتعاقد عليها</p>
@@ -2654,15 +1913,6 @@ html.aqs-on #initialLoader{visibility:hidden!important}
             
             <p class="text-center text-[10px] text-slate-400 font-bold">تم إصدار هذا الكشف آلياً من نظام إدارة عقاري اليوم.</p>
         </div>
-        <div id="portalErrorPanel" class="hidden flex-1 w-full max-w-3xl mx-auto p-6 mt-8">
-            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 text-center">
-                <div class="text-4xl mb-3">&#9888;&#65039;</div>
-                <h3 class="text-lg font-black text-slate-800 mb-2">تعذر عرض كشف الحساب</h3>
-                <p id="portalErrorReason" class="text-sm text-slate-600 font-bold leading-7 mb-5"></p>
-                <button id="portalRetryBtn" type="button" class="bg-navy text-white font-black px-8 py-2.5 rounded-xl shadow-sm">إعادة المحاولة</button>
-                <p class="text-[11px] text-slate-500 font-bold mt-5">لو المشكلة استمرت، تواصل مع خدمة العملاء.</p>
-            </div>
-        </div>
     </div>
 <!-- داتا ليست بأسماء الموظفين لتسهيل الاختيار -->
     <datalist id="employeesDataList"></datalist>
@@ -2687,7 +1937,7 @@ html.aqs-on #initialLoader{visibility:hidden!important}
     var fails = 0, level = 0;
     if (st && st.slow && now - (st.t || 0) < 24 * 3600 * 1000) { fails = (st.fails || 0) + 1; level = fails >= 2 ? 2 : 1; }
     function save(o) { try { localStorage.setItem(K, JSON.stringify(o)); } catch (e) {} }
-    function clearAqariKeys() { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('aqari_demo1e387::aqari_fcache_v3_') === 0 || k.indexOf('aqari_demo1e387::aqari_sold_booked_cache_') === 0) localStorage.removeItem(k); }); sessionStorage.removeItem('aqari_demo1e387::realstate_properties_cache_v1'); } catch (e) {} }
+    function clearAqariKeys() { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('aqari_demo1e387::aqari_fcache_v3_') === 0 || k.indexOf('aqari_demo1e387::aqari_sold_booked_cache_') === 0) localStorage.removeItem(k); }); sessionStorage.removeItem('aqari_demo1e387::realstate_properties_cache_v1'); sessionStorage.removeItem('realstate_properties_cache_v1'); } catch (e) {} }
     function delDb(n) {
         try {
             var q = indexedDB.deleteDatabase(n);
@@ -2807,46 +2057,6 @@ html.aqs-on #initialLoader{visibility:hidden!important}
         if (btn) btn.disabled = true;
         if (msgEl) msgEl.textContent = 'جاري الإصلاح...';
         log('REPAIR_START', { msg: 'إصلاح بيانات المتصفح', step: 'repair' });
-        /* لازم نت: الإصلاح بيمسح الكاش ويلغي الـservice worker، ومش منطقي نعمله وإحنا أوفلاين. */
-        if (navigator.onLine === false) {
-            log('REPAIR_OFFLINE', { msg: 'طلب إصلاح وإحنا أوفلاين', step: 'repair' });
-            if (msgEl) msgEl.textContent = 'الجهاز مش متصل بالإنترنت. اتأكد من الاتصال وجرّب تاني.';
-            if (btn) btn.disabled = false;
-            return;
-        }
-        /* تاب تاني مفتوح على نفس الموقع: بنطلب إغلاقه بنفس صياغة الحذف المعلّق، مش بنكمل. */
-        var __otherTabs = false;
-        try {
-            if (typeof BroadcastChannel === 'function') {
-                var __bc = new BroadcastChannel('aqari_demo1e387::aqari_repair_probe');
-                __bc.onmessage = function (ev) { if (ev && ev.data && ev.data.t === 'here') __otherTabs = true; };
-                __bc.postMessage({ t: 'ping' });
-                await new Promise(function (r) { setTimeout(r, 350); });
-                try { __bc.close(); } catch (e) {}
-            }
-        } catch (e) {}
-        if (__otherTabs) {
-            log('REPAIR_OTHER_TABS', { msg: 'فيه تاب تاني مفتوح على نفس الموقع', step: 'repair' });
-            if (msgEl) msgEl.textContent = 'المتصفح مش قادر يمسح البيانات لأن فيه تاب أو نافذة تانية من الموقع مفتوحة. اقفل كل تابات الموقع وافتحه من جديد، وبعدين دوس إصلاح تاني.';
-            if (btn) btn.disabled = false;
-            return;
-        }
-        /* الإصلاح الحقيقي للنسخة القديمة: الـCache Storage وتسجيل الـservice worker هما اللي
-           بيثبّتوا الـshell القديم، ومكانوش بيتلمسوا هنا خالص. باقي خطوات الإصلاح زي ما هي. */
-        var __cacheCount = 0;
-        try {
-            if (window.caches && caches.keys) {
-                var __ck = await caches.keys();
-                for (var __ci = 0; __ci < __ck.length; __ci++) { try { if (await caches.delete(__ck[__ci])) __cacheCount++; } catch (e) {} }
-            }
-        } catch (e) {}
-        try {
-            if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
-                var __rs = await navigator.serviceWorker.getRegistrations();
-                for (var __ri = 0; __ri < __rs.length; __ri++) { try { await __rs[__ri].unregister(); } catch (e) {} }
-            }
-        } catch (e) {}
-        log('REPAIR_CACHES_CLEARED', { msg: 'مسح كاش التطبيق: ' + __cacheCount + ' مخزن، وإلغاء تسجيل الـservice worker', step: 'repair' });
         var names = ['firebaseLocalStorageDb', 'firebase-heartbeat-database'];
         try {
             if (indexedDB.databases) {
@@ -2887,17 +2097,12 @@ html.aqs-on #initialLoader{visibility:hidden!important}
     setTimeout(function () {
         var l = document.getElementById('initialLoader');
         if (!l || getComputedStyle(l).display === 'none') return;
-        /* اللودر مش بيتخفي بـ display على الإقلاع العادي، السبلاش بيغطيه بـ visibility عن طريق كلاس aqs-on،
-           فالفحص القديم كان بيفضل يعدّي والتطبيق شغال. بنستخدم إشارة الجاهزية الحقيقية بدل شكل العنصر:
-           الجدول اترسم، أو السبلاش نفسه قرر إن البرنامج جاهز وقفل. */
-        if (rowsRendered()) return;
-        if (window.__aqariSplashStats && window.__aqariSplashStats.reason === 'ready') return;
         if (SHOWN) return;
         SHOWN = true;
         var e = lastErr();
         var step = currentStep();
         var reason = e ? (WHY[e.kind] || ('خطأ: ' + (e.msg || e.kind))) : 'مفيش خطأ مسجل. التحميل واقف عند خطوة معينة.';
-        log('BOOT_HANG', { msg: 'الشاشة علقت أكتر من 45 ثانية. ' + reason, step: step, elapsed: 45000 });
+        log('BOOT_HANG', { msg: 'الشاشة علقت أكتر من 20 ثانية. ' + reason, step: step, elapsed: 20000 });
 
         function mk(tag, css, text) { var x = document.createElement(tag); x.style.cssText = css; if (text) x.textContent = text; return x; }
         var box = mk('div', 'max-width:460px;margin:0 16px;padding:18px 20px;background:#f1efe9;border:1px solid #d3cfc6;border-radius:12px;text-align:center;color:#25303b;font-family:inherit;line-height:1.7');
@@ -2916,17 +2121,10 @@ html.aqs-on #initialLoader{visibility:hidden!important}
         var note = mk('div', 'font-size:10px;font-weight:600;color:#53606a;line-height:1.7;margin-top:10px', 'الإصلاح بيشيل البيانات المحفوظة على الجهاز بس (هتدخل بحسابك تاني). بيانات السيرفر ما بتتأثرش. لو المشكلة فضلت، ابعت صورة الشاشة دي للدعم.');
         b2.onclick = function () { if (!confirm('الإصلاح هيمسح البيانات المحفوظة على الجهاز ده ويسجل خروجك، وهتدخل بحسابك تاني. بيانات السيرفر ما بتتأثرش. تكمل؟')) return; repair(note, b2); };
         b3.onclick = function () { copyDetails(note); };
-        /* البوابة على "الإقلاع واقف" مش على "فيه خطأ مسجل": التعليق الصامت مالوش سطر خطأ،
-           وهو بالظبط الحالة اللي المستخدم محتاج فيها الإصلاح. بنخفي الزرار بس طول ما الإقلاع بيتحرك:
-           12 ثانية من غير أي خطوة جديدة = واقف. أطول خطوة مشروعة هي قراءة مستند المستخدم بسقف 8 ثواني.
-           (كانت 20، واتغيرت لأن السبلاش بيقفل عند 30 ثانية فالفجوة للكارت تقدر تكون 15 ثانية بس) */
-        var __steps = window.__aqariBootSteps || [];
-        var __lastT = __steps.length ? (__steps[__steps.length - 1].t || 0) : 0;
-        var __stalled = (performance.now() - __lastT) >= 12000; /* 12 ثانية: السبلاش بيقفل عند 30 ثانية فالفجوة للكارت (45) تقدر تكون 15 ثانية بس */
-        row.appendChild(b1); if (e || __stalled) row.appendChild(b2); row.appendChild(b3);
+        row.appendChild(b1); row.appendChild(b2); row.appendChild(b3);
         box.appendChild(row); box.appendChild(note);
         l.innerHTML = ''; l.appendChild(box);
-    }, 45000);
+    }, 20000);
 })();
 </script>
  <!-- واجهة تسجيل الدخول والإنشاء الاحترافية (SaaS Authentication) -->
@@ -3155,33 +2353,22 @@ html.aqs-on #initialLoader{visibility:hidden!important}
                 </button>
             </div>
             
-           <style>
-        /* قائمة الإشعارات المسطحة: العرض/السطور/الفواصل كلها هنا عشان ماتعتمدش على كلاسات مش موجودة في tailwind.css */
-        #notifPanel { width: 440px; max-width: calc(100vw - 1.5rem); }
-        #smartNotifList { max-height: 70vh; overflow-y: auto; }
-        .aq-notif-row { display: flex; align-items: center; gap: 8px; min-height: 20px; padding: 1px 14px; border-bottom: 1px solid #f1f5f9; cursor: pointer; }
-        .aq-notif-row:last-child { border-bottom: 0; }
-        .aq-notif-row:hover { background: #f8fafc; }
-        .aq-notif-dot { width: 6px; height: 6px; border-radius: 9999px; flex: 0 0 auto; display: inline-block; }
-        .aq-notif-text { flex: 1 1 auto; min-width: 0; font-size: 11px; line-height: 16px; color: #64748b; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .aq-notif-text b { font-weight: 900; color: #1e293b; }
-        .aq-notif-time { flex: 0 0 auto; font-size: 10px; font-weight: 700; color: #94a3b8; }
-        html.dark .aq-notif-row { border-bottom-color: rgba(30,41,59,.7); }
-        html.dark .aq-notif-row:hover { background: rgba(30,41,59,.45); }
-        html.dark .aq-notif-text { color: #94a3b8; }
-        html.dark .aq-notif-text b { color: #e2e8f0; }
-        html.dark #notifPanel { background: #0f172a; border-color: rgba(51,65,85,.7); }
-    </style>
-    <div id="notifPanel" class="hidden absolute top-12 left-4 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/70 dark:border-slate-700/70 shadow-2xl z-[9999] overflow-hidden">
-                <div class="px-4 pt-3 pb-2 flex items-start justify-between gap-2">
-                    <div class="text-right">
-                        <div class="text-[13px] font-black text-slate-800 dark:text-white">الإشعارات</div>
-                        <div id="notifCountText" class="text-[10px] font-bold text-slate-400">0 حركة</div>
+           <div id="notifPanel" class="hidden absolute top-12 left-4 w-80 md:w-96 bg-white dark:bg-slate-800 shadow-2xl rounded-2xl border border-slate-200 dark:border-slate-700 z-[9999] overflow-hidden transition-all duration-200">
+                <div class="px-3.5 py-2.5 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 flex justify-between items-center">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <span class="text-xs font-black text-slate-800 dark:text-white">مركز النشاط والإشعارات</span>
                     </div>
-                    <button type="button" onclick="window.toggleNotif(event)" aria-label="إغلاق" class="w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-500 text-base leading-none outline-none transition">&times;</button>
+                    <button onclick="window.toggleNotif(event)" class="w-6 h-6 rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-slate-200/60 dark:hover:bg-slate-800 text-lg leading-none outline-none transition">&times;</button>
+                </div>
+                <div class="px-2.5 py-1.5 bg-slate-100/70 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-700/80 flex items-center gap-1 overflow-x-auto no-scrollbar text-[11px] font-extrabold">
+                    <button type="button" onclick="window.setSmartNotifFilter('all')" id="notifTab_all" class="notif-filter-chip px-2.5 py-1 rounded-lg bg-slate-800 text-white dark:bg-blue-600 transition whitespace-nowrap">الكل</button>
+                    <button type="button" onclick="window.setSmartNotifFilter('deals')" id="notifTab_deals" class="notif-filter-chip px-2.5 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 transition whitespace-nowrap">💰 مبيعات وحجز</button>
+                    <button type="button" onclick="window.setSmartNotifFilter('cancel')" id="notifTab_cancel" class="notif-filter-chip px-2.5 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 transition whitespace-nowrap">🔄 إلغاءات</button>
+                    <button type="button" onclick="window.setSmartNotifFilter('admin')" id="notifTab_admin" class="notif-filter-chip px-2.5 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 transition whitespace-nowrap">⚙️ أسعار وإداري</button>
                 </div>
                 <div id="notifList" class="hidden"></div>
-                <div id="smartNotifList"></div>
+                <div id="smartNotifList" class="max-h-80 overflow-y-auto custom-scrollbar p-2 space-y-1.5 bg-slate-50/50 dark:bg-slate-900/30"></div>
             </div>
         </header>
 
@@ -3218,7 +2405,7 @@ html.aqs-on #initialLoader{visibility:hidden!important}
             <div class="flex flex-wrap md:flex-nowrap items-center gap-1.5 flex-1 justify-end">
                 <div class="relative w-full md:w-64 lg:w-72">
                     <span class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">🔍</span>
-                    <input id="searchBox" type="text" oninput="window.renderTableSearchDebounced()" placeholder="بحث بالكود، العمارة، السعر..." class="w-full pl-3 pr-8 h-9 rounded-lg outline-none text-xs border border-slate-200 dark:border-slate-700 focus:border-indigo-500 bg-slate-50 dark:bg-slate-800/70 font-bold text-slate-800 dark:text-white transition-all">
+                    <input id="searchBox" type="text" oninput="window.renderTable()" placeholder="بحث بالكود، العمارة، السعر..." class="w-full pl-3 pr-8 h-9 rounded-lg outline-none text-xs border border-slate-200 dark:border-slate-700 focus:border-indigo-500 bg-slate-50 dark:bg-slate-800/70 font-bold text-slate-800 dark:text-white transition-all">
                 </div>
                 
                 <button id="searchModeBtn" onclick="window.toggleSearchMode()" class="erp-filter-btn !h-9 !px-3 !rounded-lg">البحث بالسعر</button>
@@ -4526,7 +3713,7 @@ html.dark #adminSidebar .pv-card,html.dark #adminSidebar .pv-stat{background:#1e
                 <div class="p-4 bg-indigo-700 text-white flex justify-between items-center shadow-lg shrink-0 no-print rounded-t-[1.5rem]">
                     <h2 class="text-sm font-black flex items-center gap-2">📝 إصدار جداول الأقساط (قسم التعاقدات)</h2>
                     <div class="flex items-center gap-2">
-                        <button onclick="window.printScheduleTable()" class="bg-white/20 hover:bg-white/30 text-white text-[10px] px-3 py-1.5 rounded-lg font-bold transition shadow-sm">طباعة الجدول 🖨️</button>
+                        <button onclick="window.printSection()" class="bg-white/20 hover:bg-white/30 text-white text-[10px] px-3 py-1.5 rounded-lg font-bold transition shadow-sm">طباعة الجدول 🖨️</button>
                         <button onclick="document.getElementById('contractGeneratorModal').style.display='none'" class="text-2xl font-bold ml-2 transition hover:text-red-300">&times;</button>
                     </div>
                 </div>
@@ -4583,7 +3770,7 @@ html.dark #adminSidebar .pv-card,html.dark #adminSidebar .pv-stat{background:#1e
                         </div>
                     </div>
 
-                    <div id="cgScheduleWrap" class="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-sm flex-1">
+                    <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-sm flex-1">
                         <div class="p-3 border-b bg-slate-100 flex justify-between items-center no-print">
                             <h3 class="text-xs text-navy font-black">جدول الاستحقاقات والأقساط</h3>
                             <button onclick="window.saveInstallmentSchedule()" class="bg-green-600 text-white px-4 py-1.5 rounded shadow-sm text-[10px] font-black hover:bg-green-700 transition">حفظ واعتماد الجدول رسمياً ✔️</button>
@@ -5519,12 +4706,8 @@ html.dark #adminSidebar .pv-card,html.dark #adminSidebar .pv-stat{background:#1e
 <style>
     /* أمر الطباعة لاستمارة الحجز فقط */
     @media print {
-        body.print-reservation > *:not(#print-reservation-form) { display: none !important; }
+        body > *:not(#print-reservation-form) { display: none !important; }
         #print-reservation-form { display: block !important; position: absolute; left: 0; top: 0; width: 100%; }
-        /* style.css بيخفي كل حاجة تحت body وبيظهر .print-area و#adminReportModal بس،
-           فالاستمارة محتاجة إذن صريح بالظهور وإلا الطباعة تطلع ورقة بيضاء */
-        body.print-reservation #print-reservation-form,
-        body.print-reservation #print-reservation-form * { visibility: visible !important; }
         @page { size: A4 portrait; margin: 0; }
     }
 </style>
@@ -5902,209 +5085,8 @@ html:not(.dark):not(.ow) #adminReportModal #reportTableWrap thead th:first-child
     window.addEventListener('load', function () { setTimeout(draw, 1500); setInterval(draw, 60000); });
 })();
 </script>
-
-<style>
-/* SECTION 27 (phone layer): بادج طلبات الانضمام على زرار «الفرق».
-   الكلاس flex في الماركب كان بيغلب hidden فيفضل البادج ظاهر بـ0، وبعدها اتحوّل لعدّاد
-   للفرق اللي في الشيت — وده اللي كان بيوري ٣ وطلبات صفر. الرقم ملك auth.js
-   (بيعدّ users بدور pending)، وهنا بس بنخلي hidden يكسب. مفيش أي عدّ ولا قراءة. */
-#pendingUsersHeaderBadge.hidden { display: none !important; }
-</style>
-
-<!-- ===== شريط قياس سلبي (بيظهر بس لما اللينك فيه ?probe=1) ===== -->
-<script id="aqariProbeJs">
-(function () {
-    try {
-        var on = false;
-        try { on = new URLSearchParams(location.search).has('probe'); } catch (e) { on = false; }
-        if (!on) return;
-        var BAR = null, LT = [], renders = [], lastSave = 0;
-        var KEY = 'aqari_demo1e387::aqari_longtasks_v1';
-        try { LT = JSON.parse(localStorage.getItem(KEY) || '[]') || []; } catch (e) { LT = []; }
-        function save(force) {
-            var now = Date.now();
-            /* مفيش كتابة متزامنة أكتر من مرة كل ثانيتين: الشريط بيقيس تجميد، مش يزوّده */
-            if (!force && now - lastSave < 2000) return;
-            lastSave = now;
-            try { localStorage.setItem(KEY, JSON.stringify(LT.slice(-50))); } catch (e) {}
-        }
-        function makeBar() {
-            if (BAR && BAR.isConnected) return BAR;
-            BAR = document.createElement('div');
-            BAR.id = 'aqariProbeBar';
-            BAR.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483001;background:#111a22;color:#dfe7ee;' +
-                'font:700 11px/1.5 monospace;padding:6px 10px;direction:ltr;text-align:left;white-space:pre-wrap;pointer-events:none';
-            (document.body || document.documentElement).appendChild(BAR);
-            return BAR;
-        }
-        try {
-            if (window.PerformanceObserver && PerformanceObserver.supportedEntryTypes && PerformanceObserver.supportedEntryTypes.indexOf('longtask') !== -1) {
-                new PerformanceObserver(function (list) {
-                    list.getEntries().forEach(function (e) {
-                        LT.push({ t: Math.round(e.startTime), d: Math.round(e.duration) });
-                        if (LT.length > 50) LT.shift();
-                    });
-                    save(false);
-                }).observe({ entryTypes: ['longtask'] });
-            }
-        } catch (e) {}
-        /* وقت "بناء" الصفوف: الدالة بترجع قبل الرسم المجزّأ، فالرقم ده بناء مش رسم كامل */
-        var wrapped = false;
-        function wrapRender() {
-            if (wrapped) return;
-            if (typeof window.__renderTableNow !== 'function') return;
-            var orig = window.__renderTableNow;
-            window.__renderTableNow = function () {
-                var t0 = performance.now();
-                var r = orig.apply(this, arguments);
-                renders.push(Date.now());
-                window.__aqariLastBuildMs = Math.round(performance.now() - t0);
-                return r;
-            };
-            wrapped = true;
-        }
-        /* ===== أجهزة قياس إضافية: JSON والتخزين المحلي وفراغات الحلقة ===== */
-        var BUF = LT;
-        function rec(o) {
-            try {
-                o.build = window.__AQARI_BUILD || '';
-                o.t = Date.now();
-                BUF.push(o);
-                if (BUF.length > 50) BUF.shift();
-                /* سجلات الفراغ والمستمع البطيء نادرة ومهمة: بتتكتب فوراً. التجميد العادي
-                   (longtask) بيفضل على حد الكتابة مرة كل ثانيتين عشان القياس ما يزوّدش الحمل. */
-                save(o.kind === 'GAP' || o.kind === 'SNAP' || o.kind === 'SLOW');
-            } catch (e) {}
-        }
-        window.__aqariProbeRec = rec;
-        function wrapFn(obj, name, label, sizeOf) {
-            try {
-                var orig = obj[name];
-                if (typeof orig !== 'function' || orig.__aqariWrapped) return;
-                var w = function () {
-                    var t0 = performance.now();
-                    var r = orig.apply(this, arguments);
-                    var d = performance.now() - t0;
-                    if (d >= 200) rec({ kind: 'SLOW', label: label, d: Math.round(d), size: sizeOf ? sizeOf(arguments, r) : undefined });
-                    return r;
-                };
-                w.__aqariWrapped = 1;
-                obj[name] = w;
-            } catch (e) {}
-        }
-        wrapFn(window.JSON, 'parse', 'JSON.parse', function (a) { try { return typeof a[0] === 'string' ? a[0].length : 0; } catch (e) { return 0; } });
-        wrapFn(window.JSON, 'stringify', 'JSON.stringify', function (a, r) { try { return typeof r === 'string' ? r.length : 0; } catch (e) { return 0; } });
-        try {
-            var LS = window.localStorage;
-            wrapFn(LS, 'getItem', 'localStorage.getItem', function (a, r) { try { return (a[0] || '') + ' = ' + (typeof r === 'string' ? r.length : 0); } catch (e) { return 0; } });
-            wrapFn(LS, 'setItem', 'localStorage.setItem', function (a) { try { return (a[0] || '') + ' = ' + (typeof a[1] === 'string' ? a[1].length : 0); } catch (e) { return 0; } });
-            wrapFn(LS, 'removeItem', 'localStorage.removeItem', function (a) { try { return a[0] || ''; } catch (e) { return 0; } });
-        } catch (e) {}
-        /* مُغلِّف لمستمعي فايرستور: ملفات الموديول بتستخدمه لو الشريط شغّال.
-           بيسجّل اسم آخر مستمع اشتغل ووقت ما اشتغل، عشان الفراغ يتنسب للي حصل جواه
-           بس لو كان قريب، مش لاسم قديم من ساعة فاتت. */
-        window.__aqariSnapWrap = function (raw, file) {
-            var n = 0;
-            return function () {
-                var args = Array.prototype.slice.call(arguments);
-                n++;
-                var label = file + '#snap' + n;
-                /* بنستبدل أول وسيط دالة بس (المستمع نفسه) وبنسيب كل وسيط تاني زي ما هو،
-                   عشان مستمع الخطأ اللي بعض المستمعين بيبعتوه كوسيط تالت يفضل شغال،
-                   ودالة إلغاء الاشتراك تفضل جاية من النداء الأصلي. */
-                for (var i = 0; i < args.length; i++) {
-                    if (typeof args[i] !== 'function') continue;
-                    args[i] = (function (cb) {
-                        return function (snap) {
-                            window.__aqariProbeLast = label;
-                            window.__aqariProbeLastAt = Date.now();
-                            var t0 = performance.now();
-                            var r = cb.apply(this, arguments);
-                            var d = performance.now() - t0;
-                            if (d >= 200) rec({ kind: 'SNAP', label: label, d: Math.round(d) });
-                            return r;
-                        };
-                    })(args[i]);
-                    break;
-                }
-                return raw.apply(null, args);
-            };
-        };
-        /* كاشف الفراغات: لو الحلقة اتقفلت، تأخير المؤقّت نفسه بيسجّل الفراغ.
-           بس التاب المخفي والجهاز النايم بيوقفوا المؤقّتات، وده مش فراغ في التطبيق:
-           بنسيب التيك وهو مخفي، وبنصفّر العد على visibilitychange، وأي تأخير فوق 10 ثواني
-           بنحسبه تعليق (suspend) مش فراغ — عشان السجل ما يتملاش بأرقام مزيفة تطرد الحقيقية. */
-        var lastTick = performance.now(), lastLabel = '', suspends = 0;
-        setInterval(function () {
-            var now = performance.now();
-            var late = now - lastTick - 200;
-            lastTick = now;
-            if (document.hidden) return;
-            if (late < 200) return;
-            var since = window.__aqariProbeLastAt ? (Date.now() - window.__aqariProbeLastAt) : null;
-            var lab = (since !== null && since <= 2000) ? (window.__aqariProbeLast || 'unknown') : 'unattributed';
-            if (late >= 10000) suspends++;
-            rec({ kind: 'GAP', label: lab, since: since, suspend: late >= 10000, d: Math.round(late) });
-            lastLabel = window.__aqariProbeLast || lastLabel;
-        }, 200);
-        document.addEventListener('visibilitychange', function () {
-            lastTick = performance.now();
-            lastLabel = window.__aqariProbeLast || lastLabel;
-        });
-        /* معدل الإطارات: عدّاد على requestAnimationFrame. لما الخيط يبقى مشغول الرقم بيهبط،
-           ولما يتقفل خالص بيقرب من صفر — فبيفرّق بين "شغل كتير صغير" و"الخيط واقف".
-           التاب المخفي بيوقف العدّاد لوحده، وده متوقع. */
-        var taskRuns = 0, taskRate = 0, taskPrev = 0, taskPrevAt = Date.now();
-        (function taskLoop() {
-            taskRuns++;
-            /* إطار رسم مش مؤقّت صفري: 60 عيّنة في الثانية، بيقف لوحده في التاب المخفي،
-               ومش بيمنع الخيط إنه يفضى (الرسم المجزّأ بيعتمد على requestIdleCallback). */
-            if (window.requestAnimationFrame) window.requestAnimationFrame(taskLoop);
-        })();
-
-        function tick() {
-            try {
-                wrapRender();
-                var now = Date.now();
-                renders = renders.filter(function (t) { return now - t < 60000; });
-                if (now - taskPrevAt >= 1000) { taskRate = Math.round((taskRuns - taskPrev) * 1000 / (now - taskPrevAt)); taskPrev = taskRuns; taskPrevAt = now; }
-                var longest = 0, longestAt = 0;
-                LT.forEach(function (e) { if (e.kind) return; if (e.d > longest) { longest = e.d; longestAt = e.t; } });
-                var heap = (performance.memory && performance.memory.usedJSHeapSize) ? Math.round(performance.memory.usedJSHeapSize / 1048576) + 'MB' : 'n/a';
-                var bar = makeBar();
-                bar.textContent = 'probe | build ' + (window.__aqariLastBuildMs == null ? 'n/a' : window.__aqariLastBuildMs + 'ms') +
-                    ' | builds/min ' + renders.length +
-                    ' | longest task ' + longest + 'ms @' + longestAt + 'ms' +
-                    ' | suspends ' + suspends +
-                    ' | fps ' + taskRate +
-                    ' | heap ' + heap +
-                    ' | build ' + (window.__AQARI_BUILD || '?');
-            } catch (e) {}
-        }
-        setInterval(tick, 500);
-        tick();
-        try { window.addEventListener('pagehide', function () { save(true); }); } catch (e) {}
-    } catch (e) {}
-})();
-</script>
-
-<script id="aqariSearchDebounceJs">
-/* البحث: كل حرف كان بيعمل رسمة كاملة للجدول (272 صف). تأخير 300 مللي ثانية بيخلي
-   كلمة مكتوبة تكلّف رسمة واحدة بدل رسمة لكل حرف، بنفس النتيجة النهائية. */
-(function () {
-    var t = null;
-    window.renderTableSearchDebounced = function () {
-        if (t) clearTimeout(t);
-        t = setTimeout(function () { t = null; try { if (window.renderTable) window.renderTable(); } catch (e) {} }, 300);
-    };
-})();
-</script>
-<script src="broker_projection.js?v=c438cfb"></script>
-    <script src="hr_hook.js?v=c438cfb"></script>
 </body>
 </html>
-
-
 
 
 

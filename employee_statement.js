@@ -176,7 +176,7 @@ window.buildEmpStatement = async () => {
         const salPaidDate = sal && sal.paidDate ? sal.paidDate : '-';
 
         // 2) عمولات بيعات الشهر (نفس حاسبة تقرير العمولات)
-        const sold = (await readSoldProps()).filter(p => (p.salePostedAt || p.statusDate || p.saleDate || p.contractDate || p.priceAtSale) && monthOf(p) === month);
+        const sold = (await readSoldProps()).filter(p => p.salePostedAt && monthOf(p) === month);
         let ce = null;
         try {
             ce = (await import('./commission_effective.js')).default;

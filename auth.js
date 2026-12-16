@@ -1,23 +1,8 @@
 // auth.js
 import { db, auth, rtdb } from './firebase-config.js';
-import { collection, onSnapshot as __rawOnSnapshot, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, setDoc, query, orderBy, limit, where, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
-const onSnapshot = (window.__aqariSnapWrap ? window.__aqariSnapWrap(__rawOnSnapshot, "auth") : __rawOnSnapshot);
+import { collection, onSnapshot, doc, getDoc, getDocFromCache, getDocFromServer, getDocs, getDocsFromServer, setDoc, query, orderBy, limit, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail, RecaptchaVerifier, signInWithPhoneNumber } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { ref, set, onValue, onDisconnect, remove } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
-
-/* ===== مرآة صلاحيات الرتب للسيرفر =====
-   السيرفر (Firestore rules) ما يقدرش يقرأ الرتبة من ملف المستخدم لأنه مخزّن بالاسم بس،
-   والرتبة نفسها معرّفها عشوائي. فالمرآة دي مستند لكل رتبة باسمها فيه نفس الـ perms،
-   والقواعد بتقرأ منها. كل كتابة على الرتبة بتحصل في نفس الـ batch مع كتابة المرآة،
-   فمستحيل الاتنين يختلفوا. */
-window.__rolePermsRef = (roleName) => doc(db, 'rolePerms', String(roleName || '').trim());
-window.__roleMirrorWrite = (batch, roleName, perms, oldRoleName) => {
-    const name = String(roleName || '').trim();
-    if (!name) throw new Error('اسم الرتبة فاضي: مينفعش تتكتب مرآة الصلاحيات.');
-    batch.set(window.__rolePermsRef(name), { name: name, perms: perms || {}, time: serverTimestamp() }, { merge: true });
-    const old = String(oldRoleName || '').trim();
-    if (old && old !== name) batch.delete(window.__rolePermsRef(old));
-};
 
 /* ==== حساب فني مش شخص ====
    حساب الصيانة (support) مش موظف: ممنوع يظهر في المرتبات أو العمولات أو أي قايمة أشخاص.
@@ -102,6 +87,8 @@ window.loadPropertiesFromCacheOrFirestore = async (forceRefresh = false) => {
     if (!forceRefresh) {
         const cached = readStorageCache(PROPERTIES_CACHE_KEY);
         if (cached && Array.isArray(cached.data) && isCacheFresh(cached) && propsCacheUsable(cached)) {
+            /* نسخة الجلسة كاش برضه: الهيدر ميعتبرهاش أرقام مؤكدة (updateDashboardPulse) */
+            window.__propsValidated = false;
             window.dataStore = cached.data;
             window.__propsDataTs = Number(cached.timestamp) || 0;
             if (typeof window.renderTable === 'function') window.renderTable();
@@ -117,11 +104,8 @@ window.loadPropertiesFromCacheOrFirestore = async (forceRefresh = false) => {
         const soldProps = window.dataStore ? window.dataStore.filter(p => p.status === 'تم البيع') : [];
         window.dataStore = [...availableProps, ...soldProps];
         window.__propsDataTs = Date.now();
-        /* قراءة السيرفر دي هي اللي بتأكد الأرقام للهيدر — بس بشرط إنها فعلاً من السيرفر.
-           لو النقل واقع، getDocs بترجع snapshot من الكاش (fromCache) غالباً فاضي، ولو علّمنا
-           الفلاج هنا الهيدر يطبع صفر واثق ومسار «…» ثم «؟» في features.js مايشتغلش. */
-        const __fc = !!(snap && snap.metadata && snap.metadata.fromCache);
-        if (!__fc) window.__propsValidated = true;
+        /* قراءة السيرفر دي هي اللي بتأكد الأرقام للهيدر */
+        window.__propsValidated = true;
         /* مينفعش نكتب نسخة جزئية في كاش الجلسة: قراءة رجعت من غير ولا وحدة متاحة/معلقة/محجوزة
            كانت هي اللي بتسمّم الكاش وتخلي الهيدر يفضل صفر على وحدات معروضة. */
         if (availableProps.length > 0) {
@@ -150,24 +134,6 @@ window.loadPropertiesFromCacheOrFirestore = async (forceRefresh = false) => {
         try {
             const d = ev && ev.detail;
             if (!d || d.col !== 'properties' || !d.snap || !Array.isArray(d.snap.docs)) return;
-            /* نقبل قراءة قايمة المتاح بس. قراءة قايمة المباع (status in ['تم البيع','تم الحجز'])
-               بتيجي بنفس col وبنفس الحدث، ولو قبلناها بنستبدل dataStore بوحدات المباع بس،
-               فالوحدات المتاحة تختفي من الجدول والشيبس لحد ما الصفحة تتعمل لها reload. */
-            const __k = String(d.key || '');
-            /* الشرط الأول (بوابة): بنكمل بس لو الحدث جاي من قراءة قايمة المتاح ونتيجته فيها وحدات.
-               أي مفتاح تاني — قايمة المباع، قايمة المحذوف، أي شكل لسه محدش شافه — بيرجع من هنا،
-               وكذلك أي نتيجة فاضية. مش بنحاول نعدد الأشكال الممنوعة، بنسمح بواحد بس.
-               الشرط التاني (حزام): لو لسه فيه مستند «تم البيع» في النتيجة، مش قايمة متاح. */
-            if (__k.indexOf('متاح') === -1 || !d.snap.docs.length) return;
-            for (let __i = 0; __i < d.snap.docs.length; __i++) {
-                let __st = '';
-                try {
-                    const __x = d.snap.docs[__i];
-                    const __dd = (typeof __x.data === 'function') ? __x.data() : (__x.data || __x);
-                    __st = String((__dd && __dd.status) || '');
-                } catch (e) { __st = ''; }
-                if (__st === 'تم البيع') return;
-            }
             const availableProps = d.snap.docs.map(x => ({ id: x.id, ...x.data() }));
             const soldProps = Array.isArray(window.dataStore) ? window.dataStore.filter(p => p.status === 'تم البيع') : [];
             const next = [...availableProps, ...soldProps];
@@ -199,6 +165,14 @@ window.forceSyncPropertiesData = async () => {
     }
 };
 
+try {
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden && window.__aqariPermsDirty && typeof window.applyPermissionsToUI === 'function') {
+            try { window.applyPermissionsToUI(); } catch (e) {}
+        }
+    });
+} catch (e) {}
+
 window.ensureForceSyncButton = () => {
     if (document.getElementById('forceSyncBtn')) return;
     const target = document.getElementById('appSection') || document.body;
@@ -217,35 +191,43 @@ const __handleAuthState = async (user) => {
     if (window.isRegisteringProcess) return;
 
     if (user) {
-        /* 2026-12-16: onAuthStateChanged fires more than once per sign-in, and each firing used to run
-           this whole function again - a server read of the user document, a roles read and six renders.
-           Two flags, not one: BUSY is set here and always cleared in the finally below, DONE is set only
-           on the last line of the successful path. That distinction matters because this function
-           swallows most of its own failures - the roles read catches its own timeout and carries on -
-           so a single flag set at the top would leave a signed-in user with a half-built page and no
-           retry for the life of the tab. With DONE only set at the end, a partial init leaves both
-           flags clear and the next auth event tries again, which is what happens today. */
-        if (window.__aqariAuthInitDone === user.uid) { window.__aqariInitSkipped = (window.__aqariInitSkipped || 0) + 1; return; }
-        if (window.__aqariAuthInitBusy === user.uid) { window.__aqariInitSkipped = (window.__aqariInitSkipped || 0) + 1; return; }
-        window.__aqariAuthInitBusy = user.uid;
-        window.__aqariInitCount = (window.__aqariInitCount || 0) + 1;
-        /* set by the roles catch below: a roles read that timed out still lets the page finish, but it
-           must not count as a completed initialisation, or the page is left with no permissions and no
-           retry for the life of the tab. */
-        var __rolesLoadFailed = false;
-        try {
         window.loggedInUserDocId = user.uid;
         window.__aqariAuthReady = true;
         if (window.__aqariStep) window.__aqariStep('auth-state', 'signed-in');
         
-        let userDoc;
-        try {
-            userDoc = await withTimeout(getDocFromServer(doc(db, 'users', user.uid)), 8000, 'users-doc');
-        } catch (e) {
-            console.warn('Server read of user doc failed, falling back to cache', e);
-            userDoc = await getDoc(doc(db, 'users', user.uid));
+        let userDoc = null;
+        /* ===== مسار الإقلاع: خلف علم، مقفول افتراضيًا (2026-12-15) =====
+           العلم ON: كاش الأول (فوري) ثم السيرفر في الخلفية، وكل محاولة بسقف بيقفلها.
+           العلم OFF (الافتراضي): نفس السلوك القديم بالحرف — قراءة سيرفر بدون سقف
+           وبعدها كاش، عشان أي قراءة متأخرة تترسم بدل ما الإقلاع يتقفل على سبينر ميت. */
+        const __CACHE_FIRST = (window.__AQARI_CACHE_FIRST === true);
+        let __fromCache = false;
+        if (__CACHE_FIRST) {
+            try {
+                userDoc = await getDocFromCache(doc(db, 'users', user.uid));
+                __fromCache = !!(userDoc && userDoc.exists && userDoc.exists());
+            } catch (e) { __fromCache = false; }
+            if (!__fromCache) {
+                try {
+                    userDoc = await withTimeout(getDocFromServer(doc(db, 'users', user.uid)), 8000, 'users-doc');
+                } catch (e) {
+                    console.warn('Server read of user doc failed, falling back to cache', e);
+                    try { userDoc = await withTimeout(getDoc(doc(db, 'users', user.uid)), 6000, 'users-doc-cache'); } catch (e2) { userDoc = null; }
+                }
+            }
+            if (!userDoc) {
+                if (window.__aqariLog) window.__aqariLog('BOOT_HANG', { msg: 'ملف المستخدم مش موجود لا في الكاش ولا من السيرفر — المحاولة اتقفلت', step: 'user-doc', elapsed: 14000 });
+                if (typeof window.__aqariBootFail === 'function') { window.__aqariBootFail('تعذر قراءة بيانات حسابك. اتأكد من النت وحدّث الصفحة.'); return; }
+                throw new Error('user-doc-unavailable');
+            }
+        } else {
+            try {
+                userDoc = await getDocFromServer(doc(db, 'users', user.uid));
+            } catch (e) {
+                console.warn('Server read of user doc failed, falling back to cache', e);
+                userDoc = await getDoc(doc(db, 'users', user.uid));
+            }
         }
-        
         // 💡 الحل الجذري: لو الحساب اتعمل في فايربيز بس الداتابيز رفضته، ننشئ له ملف إجباري برتبة (قيد المراجعة)
         if (!userDoc.exists()) {
             await setDoc(doc(db, 'users', user.uid), { 
@@ -279,6 +261,26 @@ const __handleAuthState = async (user) => {
         }
         window.currentUserTeamId = userDoc.data().teamId || '';
         if (window.__aqariStep) window.__aqariStep('user-doc', window.currentUserRole);
+        /* الكاش كفّل الدخول؛ بنجيب الحقيقة من السيرفر في الخلفية ونطبّق الفرق غير الحسّاس
+           (الاسم والتيم). لو الدور مختلف بنسجله في السجل ومش بنقلبه في نص الجلسة. */
+        if (__fromCache) {
+            setTimeout(() => {
+                try {
+                    getDocFromServer(doc(db, 'users', user.uid)).then((fresh) => {
+                        if (!fresh || !fresh.exists()) return;
+                        const d = fresh.data() || {};
+                        const r = String(d.role || '').trim();
+                        if (r && r.toLowerCase() !== String(window.currentUserRole || '').toLowerCase()) {
+                            if (window.__aqariLog) window.__aqariLog('ROLE_MISMATCH', { msg: 'دور مختلف بين الكاش والسيرفر: ' + r + ' / ' + window.currentUserRole, step: 'user-doc' });
+                        }
+                        const t = d.teamId || '';
+                        if (t !== (window.currentUserTeamId || '')) { window.currentUserTeamId = t; if (typeof window.applyPermissionsToUI === 'function') window.applyPermissionsToUI(); }
+                        const nm = d.name || '';
+                        if (nm && nm !== window.currentUserName) { window.currentUserName = nm; window.loggedInUserName = nm; }
+                    }).catch(() => {});
+                } catch (e) {}
+            }, 1200);
+        }
         window.currentUserName = userDoc.data().name || '';
         window.loggedInUserName = window.currentUserName;
         
@@ -328,13 +330,6 @@ const __handleAuthState = async (user) => {
         if (window.__sessionGuardUnsub) { try { window.__sessionGuardUnsub(); } catch (e) {} }
         window.__sessionGuardUnsub = onSnapshot(doc(db, 'users', user.uid), (snap) => {
             if (snap.metadata.fromCache && !snap.exists()) return;
-            // مؤشر قراءة الإشعارات للحساب: بنبعته لـ features.js من نفس الـ snapshot بدل قراءات إضافية
-            try {
-                const __notifReadAtCloud = snap.exists() ? Number((snap.data() || {}).notifReadAt || 0) : 0;
-                window.__notifCloudReadAt = __notifReadAtCloud;
-                window.__notifCloudReadAtUid = user.uid;
-                if (typeof window.__onNotifCloudRead === 'function') window.__onNotifCloudRead(__notifReadAtCloud, user.uid);
-            } catch (_) {}
             const r = snap.exists() ? String(snap.data().role || 'pending').trim().toLowerCase() : 'deleted';
             if (r === 'blocked' || r === 'pending' || r === 'deleted') {
                 try { window.__sessionGuardUnsub(); } catch (e) {}
@@ -387,7 +382,6 @@ const __handleAuthState = async (user) => {
             const rolesSnap = await withTimeout(getDocs(collection(db, 'roles')), 8000, 'roles');
             window.rolesStore = rolesSnap.docs.map(d => ({id: d.id, ...d.data()}));
         } catch (rolesErr) {
-            __rolesLoadFailed = true;
             console.warn('Roles load failed; keeping current permissions', rolesErr);
             if (window.__aqariLog) window.__aqariLog('ROLES_LOAD_FAILED', { msg: String((rolesErr && rolesErr.message) || rolesErr), step: 'permissions' });
         }
@@ -423,22 +417,8 @@ const __handleAuthState = async (user) => {
             };
         } catch (e) {}
 
-        /* 2026-12-16: this was `void initAppListeners()`, so DONE was set on the next line whatever
-           happened inside it, and initAppListeners latches isListenersAttached before doing any work -
-           so a throw in those 540 lines left whatever had not attached never attaching, with DONE set
-           and the retry a no-op. The catch puts both back so the next auth event really does retry. */
-        if (typeof initAppListeners === 'function') {
-            void initAppListeners().catch(function (e) {
-                window.isListenersAttached = false;
-                window.__aqariAuthInitDone = null;
-                try { window.__aqariLog && window.__aqariLog('INIT_LISTENERS_FAILED', { msg: String((e && e.message) || e), step: 'listeners' }); } catch (_) {}
-            });
-        }
-        if (!__rolesLoadFailed) window.__aqariAuthInitDone = user.uid;
-        } finally { window.__aqariAuthInitBusy = null; }
+        if(typeof initAppListeners === 'function') void initAppListeners();
     } else {
-        window.__aqariAuthInitDone = null;
-        window.__aqariAuthInitBusy = null;
         const loginSec = document.getElementById('loginSection');
         if(loginSec) {
             loginSec.classList.remove('hidden');
@@ -457,8 +437,6 @@ onAuthStateChanged(auth, (user) => {
     Promise.resolve()
         .then(() => __handleAuthState(user))
         .catch((authErr) => {
-            window.__aqariAuthInitDone = null;
-            window.__aqariAuthInitBusy = null;
             console.error('Auth handler failed', authErr);
             try { window.__authLastError = String((authErr && authErr.code) || (authErr && authErr.message) || authErr).slice(0, 200); } catch (_) {}
             try { if (window.__aqariLog) window.__aqariLog('AUTH_HANDLER_FAILED', { msg: window.__authLastError, step: 'auth-state' }); } catch (_) {}
@@ -471,17 +449,10 @@ onAuthStateChanged(auth, (user) => {
 });
 
 window.applyPermissionsToUI = () => {
-    /* Called from the post-auth path, the roles listener and the role editor. A call that arrives while
-       one is running is not dropped - it sets a dirty flag and the running call re-runs itself once at
-       the end of its render chain. Dropping it would lose a role change that landed mid-run, because
-       the running call read its stores at its own start. */
-    if (window.__applyPermBusy) { window.__applyPermDirty = true; return; }
-    window.__applyPermBusy = true;
-    var __permChained = false;
-    /* Safety net, not a lock release: if the body throws before it reaches the chain below, the lock is
-       freed on the next task instead of stranding every later call. On the normal path the chain has
-       already been queued by then and this does nothing. */
-    setTimeout(function () { if (!__permChained) window.__applyPermBusy = false; }, 0);
+    /* التاب المخفي: مفيش داعي نبني DOM ونحسب صلاحيات كل ~3 ثواني والشاشة مقفولة.
+       بنعلّم إن فيه شغل مستحق وبننفذه مرة واحدة لما التاب يرجع يبان. */
+    if (document.hidden) { window.__aqariPermsDirty = true; return; }
+    window.__aqariPermsDirty = false;
     const basePermissions = {
         canAddProp: false,
         canEditProp: false,
@@ -555,51 +526,6 @@ window.applyPermissionsToUI = () => {
     } else {
         const roleObj = (typeof window.rolesStore !== 'undefined' ? window.rolesStore : []).find(r => r.name === window.currentUserRole);
         const p = roleObj && roleObj.perms ? roleObj.perms : {};
-        /* رتبة اسمها مش موجود في قائمة الرتب (غلطة كتابة، أو رتبة اتشالت من غير ما حد ينقل الموظف):
-           في الحالة دي كل الصلاحيات بتبقى مقفولة والسكوت بيخلّي المستخدم يفتكر النظام باظ.
-           بنقولها على الشاشة بصراحة. */
-        try {
-            /* الرتب اللي التطبيق نفسه بيديها صلاحيات بالكود، مش من ملف الرتبة:
-               admin (كل حاجة) وsales (ثلاث صلاحيات الوسطاء). دول مش «رتبة ضايعة» حتى لو
-               مفيش لهم ملف رتبة، فالشريط الأحمر ما يظهرش ليهم. */
-            const _codeGrantedRoles = ['admin', 'sales', 'support', 'customer', 'client', 'blocked', 'pending'];
-            const _roleName = String(window.currentUserRole || '').trim();
-            const _lower = _roleName.toLowerCase();
-            const _mkBar = function (id, text) {
-                if (document.getElementById(id)) return;
-                const _bar = document.createElement('div');
-                _bar.id = id;
-                _bar.setAttribute('role', 'alert');
-                _bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483600;background:#b91c1c;color:#fff;padding:10px 14px;font:700 13px/1.6 system-ui,-apple-system,sans-serif;text-align:center;direction:rtl;box-shadow:0 2px 10px rgba(0,0,0,.25)';
-                _bar.textContent = text;
-                (document.body || document.documentElement).appendChild(_bar);
-            };
-            if (!roleObj && _roleName && _codeGrantedRoles.indexOf(_lower) === -1) {
-                _mkBar('roleMissingBar', 'رتبتك «' + _roleName + '» مش موجودة في قائمة الرتب، فكل الصلاحيات مقفولة. كلّم المسؤول يظبط رتبتك.');
-            }
-            if (_roleName && _codeGrantedRoles.indexOf(_lower) === -1) {
-                getDoc(doc(db, 'rolePerms', _roleName)).then(function (snap) {
-                    if (!snap.exists()) _mkBar('roleMirrorMissingBar', 'صلاحيات رتبتك «' + _roleName + '» مش متزامنة مع السيرفر، فبعض الأزرار هتترفض. كلّم المسؤول.');
-                }).catch(function () {});
-            }
-        } catch (e) {}
-
-        /* المرآة على السيرفر: لو الرتبة موجودة بس مستند rolePerms مش موجود، القواعد هترفض
-           كل حاجة مقفولة بالصلاحيات من غير ما تقول ليه. بنفحصها مرة واحدة عند الدخول. */
-        try {
-            if (roleObj && window.currentUserRole && window.currentUserRole !== 'admin') {
-                getDoc(doc(db, 'rolePerms', String(window.currentUserRole).trim())).then(function (snap) {
-                    if (snap.exists()) return;
-                    if (document.getElementById('roleMirrorMissingBar')) return;
-                    const _mb = document.createElement('div');
-                    _mb.id = 'roleMirrorMissingBar';
-                    _mb.setAttribute('role', 'alert');
-                    _mb.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483600;background:#b91c1c;color:#fff;padding:10px 14px;font:700 13px/1.6 system-ui,-apple-system,sans-serif;text-align:center;direction:rtl;box-shadow:0 2px 10px rgba(0,0,0,.25)';
-                    _mb.textContent = 'صلاحيات رتبتك «' + window.currentUserRole + '» مش متزامنة مع السيرفر، فبعض الأزرار هتترفض. كلّم المسؤول.';
-                    document.body.appendChild(_mb);
-                }).catch(function () {});
-            }
-        } catch (e) {}
 
         window.myPermissions = {
             ...basePermissions,
@@ -612,7 +538,8 @@ window.applyPermissionsToUI = () => {
             canManagePlans: !!(p.canManagePlans || false),
             canChangeStatus: !!(p.canChangeStatus || false),
             canCancelStatus: !!(p.canCancelStatus || false),
-            canViewResale: p.canViewResale !== undefined ? !!p.canViewResale : true,
+            /* الافتراضي false: أي رتبة مش متظبطة ما تشوفش الريسيل. */
+            canViewResale: p.canViewResale !== undefined ? !!p.canViewResale : false,
             canAddResale: !!(p.canAddResale || false),
             canDeleteResale: !!(p.canDeleteResale || false),
             /* ترحيل عند القراءة، من غير أي كتابة على البيانات:
@@ -807,8 +734,6 @@ window.applyPermissionsToUI = () => {
     document.getElementById('sidebarBtnUndoImport')?.classList.toggle('hidden', window.currentUserRole !== 'admin');
     document.getElementById('btnBulkUpload')?.classList.toggle('hidden', !window.myPermissions.canAddProp);
     if (document.getElementById('adminResaleAdd')) document.getElementById('adminResaleAdd').classList.toggle('hidden', !window.myPermissions.canAddResale);
-    /* أزرار الريسيل (إضافة وحدة + رفع شيت) كانت ظاهرة للكل والفورم بس هو اللي بيتخفي.
-       اللي مش معاه الصلاحية ما يشوفش الزرار أصلاً. */
 
     /* زرار «الريسيل» في الشريط: ما يظهرش للي معاهوش صلاحية رؤية الريسيل */
     (function () {
@@ -829,45 +754,12 @@ window.applyPermissionsToUI = () => {
     })();
     document.getElementById('quickFinanceBtn')?.classList.toggle('hidden', !(window.myPermissions.canManageExpenses || window.myPermissions.canManageCollections || window.myPermissions.canManageCommissions));
 
-    /* 2026-12-16: these six used to fire bare, so two calls to this function interleaved their renders
-       and the same function could appear twice on one stack. They now run in the same order through one
-       chain, each waiting for the one before, each with its own try/catch so one failure cannot stop the
-       rest, and nothing moved to a timer, so what the user sees does not change.
-       Note on the first one: renderTable is the debounced scheduler (inventory.js:661), not the render
-       itself, so queueing it does not serialise the table - it sets a 250 ms timer and the table still
-       renders outside this chain. It stays in the chain only so its scheduling keeps the same order. */
-    window.__aqariRenderRuns = window.__aqariRenderRuns || {};
-    var __chain = window.__aqariRenderChain || (window.__aqariRenderChain = Promise.resolve());
-    function __queue(name, fn) {
-        __chain = __chain.then(function () {
-            try { fn(); window.__aqariRenderRuns[name] = (window.__aqariRenderRuns[name] || 0) + 1; }
-            /* 2026-12-16: before this patch a throw here aborted the init into the retry path. Now it
-               must not leave the page with an empty tab and DONE set for the life of the tab, so the
-               catch clears DONE as well - the chain runs after DONE is set, so this is the only hook. */
-            catch (e) {
-                window.__aqariAuthInitDone = null;
-                try { if (window.__aqariLog) window.__aqariLog('RENDER_FAILED', { msg: name + ': ' + String((e && e.message) || e), step: 'render' }); } catch (_) {}
-            }
-        });
-        return __chain;
-    }
-    if (typeof window.renderTable === 'function') __queue('renderTable', function () { window.renderTable(); });
-    if (typeof window.renderResale === 'function') __queue('renderResale', function () { window.renderResale(); });
-    if (typeof window.updateTabReorderButtonVisibility === 'function') __queue('updateTabReorderButtonVisibility', function () { window.updateTabReorderButtonVisibility(); });
-    if (window.myPermissions.canManageContracts && typeof window.renderContractsTab === 'function') __queue('renderContractsTab', function () { window.renderContractsTab(); });
-    if (window.myPermissions.canViewAnalytics && typeof window.renderAnalyticsTab === 'function') __queue('renderAnalyticsTab', function () { window.renderAnalyticsTab(); });
-    if (window.myPermissions.canManageCustomers && typeof window.renderCustomersTab === 'function') __queue('renderCustomersTab', function () { window.renderCustomersTab(); });
-    /* release the lock at the end of this chain, re-run once if a call arrived mid-run, and reset the
-       chain so it does not accumulate six closures per call for the life of the page */
-    __permChained = true;
-    window.__aqariRenderChain = __chain.then(function () {
-        window.__aqariRenderChain = null;
-        window.__applyPermBusy = false;
-        if (window.__applyPermDirty) { window.__applyPermDirty = false; window.applyPermissionsToUI(); }
-    }).catch(function () {
-        window.__aqariRenderChain = null;
-        window.__applyPermBusy = false;
-    });
+    if (typeof window.renderTable === 'function') window.renderTable();
+    if (typeof window.renderResale === 'function') window.renderResale();
+    if (typeof window.updateTabReorderButtonVisibility === 'function') window.updateTabReorderButtonVisibility();
+    if (window.myPermissions.canManageContracts && typeof window.renderContractsTab === 'function') window.renderContractsTab();
+    if (window.myPermissions.canViewAnalytics && typeof window.renderAnalyticsTab === 'function') window.renderAnalyticsTab();
+    if (window.myPermissions.canManageCustomers && typeof window.renderCustomersTab === 'function') window.renderCustomersTab();
 };
 
 async function initAppListeners() {
@@ -1260,7 +1152,6 @@ async function initAppListeners() {
         } catch (e) {}
         const list = document.getElementById('notifList'); 
         if(list) list.innerHTML = '';
-        window.__notifRaw = [];
         let htmlBuffer = '';
         
         let newNotifsCount = 0;
@@ -1316,7 +1207,6 @@ async function initAppListeners() {
             }
 
             let timeStr = dDoc.data().time ? new Date(dDoc.data().time.toDate()).toLocaleTimeString('ar-EG', {hour: '2-digit', minute:'2-digit'}) : 'الآن';
-            try { window.__notifRaw.push({ id: dDoc.id, msg: msg, timeStr: timeStr, ms: dDoc.data().time ? dDoc.data().time.toDate().getTime() : Date.now() }); } catch (_) {}
 
            // التصميم الجديد: نصوص لليمين، تباين واضح، فواصل نظيفة
            htmlBuffer += `
@@ -1342,9 +1232,6 @@ async function initAppListeners() {
         }
 
         if(list) list.innerHTML = htmlBuffer || '<div class="p-4 text-center text-slate-400 text-xs font-bold italic">لا توجد إشعارات حالياً</div>';
-        /* التحليل بيتنادى هنا مباشرة بعد الكتابة — بدل ما MutationObserver يراقب القايمة
-           ويتحفّز على كل إعادة كتابة. */
-        try { if (typeof window.__aqariParseNotifList === 'function') window.__aqariParseNotifList(); } catch (_) {}
         window.firstLoad = false;
     });
     
@@ -1423,35 +1310,10 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    /* كل حرف كان بيعمل رسمة كاملة لقايمة الموظفين. نفس فكرة renderTableSearchDebounced:
-       تأخير 300 مللي ثانية، فالاسم المكتوب بيكلّف رسمة واحدة بدل رسمة لكل حرف.
-       ملاحظة: الصندوق اللي في النسخة الحالية اسمه empSearchBoxFullScreen ومكانش عليه أي مستمع،
-       فبنوصّل نفس البحث المؤجل عليه كمان بدل ما يفضل ميت. */
-    const __empSearchFull = document.getElementById('empSearchBoxFullScreen');
-    if (__empSearchFull && !__empSearchFull.dataset.aqDebounced) {
-        __empSearchFull.dataset.aqDebounced = '1';
-        let __empFullTimer = null;
-        __empSearchFull.addEventListener('input', (e) => {
-            const __v = e.target.value;
-            if (__empFullTimer) clearTimeout(__empFullTimer);
-            __empFullTimer = setTimeout(() => {
-                __empFullTimer = null;
-                if (typeof window.renderUnifiedUserList === 'function') window.renderUnifiedUserList(__v);
-                /* نفس الصندوق بيفلتر قايمة الفرق اللي فوق كمان */
-                if (typeof window.renderTeamsManagementList === 'function') window.renderTeamsManagementList();
-            }, 300);
-        });
-    }
     const empSearchBox = document.getElementById('empSearchBox');
     if (empSearchBox) {
-        let __empSearchTimer = null;
         empSearchBox.addEventListener('input', (e) => {
-            const __empSearchVal = e.target.value;
-            if (__empSearchTimer) clearTimeout(__empSearchTimer);
-            __empSearchTimer = setTimeout(() => {
-                __empSearchTimer = null;
-                if(typeof window.renderUnifiedUserList === 'function') window.renderUnifiedUserList(__empSearchVal);
-            }, 300);
+            if(typeof window.renderUnifiedUserList === 'function') window.renderUnifiedUserList(e.target.value);
         });
     }
 });
