@@ -239,12 +239,14 @@ const __handleAuthState = async (user) => {
         if (window.__aqariStep) window.__aqariStep('auth-state', 'signed-in');
         
         /*__AQ_RESILIENCE_START__*/
-        /* 2026-12-16: a read must never end the sign-in. This read used to be server-then-cache with no
-           third option, so when both failed the exception aborted the whole handler and the app never
-           un-hid - a blank page, which is the one outcome with no recovery in it. The recorder has that
-           failure on three builds across a week (AUTH_HANDLER_FAILED, step auth-state, code
-           "unavailable"). Now: server, then cache, then a minimal session that still shows the app,
-           with the read retried in the background and the path taken recorded. */
+        /* 2026-12-16: a read must never end the sign-in, and it must never open a door either.
+           Server, then cache, then a named card with a retry - never the app.
+           Why not the app: every access gate in this function (blocked, pending, support, system
+           lock) sits after this point, initAppListeners has no role gate of its own so the properties
+           listener would load the full unit list regardless of permissions, and any role recovered
+           from local storage is editable by whoever is holding the browser. So an unverified session
+           shows a card and nothing else, and the retry re-enters this function so the gates run when
+           the document finally arrives. */
         let userDoc = null;
         window.__aqariFallback = window.__aqariFallback || { at: Date.now() };
         try {
@@ -256,48 +258,98 @@ const __handleAuthState = async (user) => {
                 userDoc = await getDoc(doc(db, 'users', user.uid));
                 window.__aqariFallback.userDoc = 'cache';
             } catch (e2) {
-                console.warn('Cached user document failed too; starting a minimal session', e2);
+                console.warn('Cached user document failed too; showing the unverified card', e2);
                 userDoc = null;
                 window.__aqariFallback.userDoc = 'none';
             }
         }
         if (!userDoc) {
-            var __lastRole = null;
-            try { __lastRole = localStorage.getItem('aqari_last_role_v1:' + user.uid); } catch (e) {}
-            window.currentUserRole = __lastRole || 'unverified';
-            window.currentUserTeamId = '';
-            window.currentUserName = '';
-            window.loggedInUserName = '';
-            window.__aqariMinimalSession = true;
-            try { if (window.__aqariLog) window.__aqariLog('USER_DOC_UNAVAILABLE', { msg: 'ملف المستخدم مش مقروء (' + window.__aqariFallback.userDoc + ') — جلسة محدودة والدور ' + window.currentUserRole, step: 'user-doc' }); } catch (_) {}
+            /* a tab that was already verified is never downgraded: DONE can be cleared later by
+               INIT_LISTENERS_FAILED or RENDER_FAILED, and a following failed read must not hide a
+               working app that still has its listeners attached and data flowing. */
+            /* the flag alone is not enough: a Firebase-initiated sign-out (token revoked, account
+               disabled, password changed elsewhere) hides the app and shows the login form without
+               resetting isListenersAttached. Requiring the app to be on screen means a tab that signed
+               out and back in still gets the card instead of sitting on a login form for ever. */
+            var __appOnScreen = false;
+            try { var __asx = document.getElementById('appSection'); __appOnScreen = !!(__asx && __asx.classList && !__asx.classList.contains('hidden')); } catch (_) {}
+            if (window.isListenersAttached && __appOnScreen) {
+                try { if (window.__aqariLog) window.__aqariLog('USER_DOC_UNVERIFIED_SKIPPED', { msg: 'قراءة فاشلة في تاب متحقق بالفعل — مش بننزّله', step: 'user-doc' }); } catch (_) {}
+                return;
+            }
+            window.__aqariMinimalTries = (window.__aqariMinimalTries || 0) + 1;
+            /* the one gate that must never be skipped: if the system is locked, its own screen wins */
+            try {
+                var __arm = window.__aqariArmSystemLock;
+                if (typeof __arm !== 'function') {
+                    const __sl = await import('./system_lock.js?v=' + encodeURIComponent(window.__AQARI_BUILD || '1'));
+                    __arm = __sl && __sl.armSystemLock;
+                }
+                if (typeof __arm === 'function' && await __arm('unverified')) {
+                    /* the lock screen is up: clear the splash and emit the step first, or the loader
+                       sits over the lock screen for its full thirty seconds */
+                    try { if (typeof window.hideLoader === 'function') window.hideLoader(); } catch (_) {}
+                    try { var __ld0 = document.getElementById('initialLoader'); if (__ld0) __ld0.style.display = 'none'; } catch (_) {}
+                    try { if (window.__aqariStep) window.__aqariStep('system-locked', 'shown'); } catch (_) {}
+                    try { if (window.__aqariStep) window.__aqariStep('ready'); } catch (_) {}
+                    return;
+                }
+            } catch (e) {}
+            try { if (typeof window.hideLoader === 'function') window.hideLoader(); } catch (_) {}
+            try { var __ld = document.getElementById('initialLoader'); if (__ld) __ld.style.display = 'none'; } catch (_) {}
             try {
                 var __ls = document.getElementById('loginSection');
                 if (__ls) { __ls.classList.add('hidden'); __ls.classList.remove('flex'); }
                 var __as = document.getElementById('appSection');
-                if (__as) __as.classList.remove('hidden');
+                if (__as) __as.classList.add('hidden');
+                var __c = document.getElementById('verifyCard');
+                if (!__c) {
+                    __c = document.createElement('div');
+                    __c.id = 'verifyCard';
+                    (document.body || document.documentElement).appendChild(__c);
+                }
+                __c.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#f8fafc;color:#25303b;font:800 15px/1.7 system-ui,-apple-system,sans-serif;text-align:center;direction:rtl;padding:24px';
+                __c.innerHTML = '<div style="font-size:18px">تعذر التحقق من حسابك</div>' +
+                    '<div style="font-weight:700;color:#64748b;max-width:340px">الاتصال بخدمة البيانات فشل. بياناتك على السيرفر ما اتغيرتش، وبنحاول تاني لوحدنا.</div>' +
+                    '<button id="verifyRetry" style="background:#4f6f8f;color:#fff;border:0;border-radius:12px;padding:10px 22px;font-weight:900;cursor:pointer">إعادة المحاولة</button>' +
+                    '<div id="verifyNote" style="font-size:11px;color:#94a3b8"></div>';
+                var __b = document.getElementById('verifyRetry');
+                if (__b) __b.onclick = function () {
+                    /* DONE only: clearing BUSY here would let a click start a second init while a
+                       timer-driven attempt is still in flight. With BUSY left alone the click is
+                       absorbed by the in-flight guard at the top of this function. */
+                    window.__aqariAuthInitDone = null;
+                    try { if (auth && auth.currentUser) __handleAuthState(auth.currentUser); } catch (e) {}
+                };
+                var __n = document.getElementById('verifyNote');
+                if (__n) __n.textContent = 'المحاولة ' + window.__aqariMinimalTries;
             } catch (_) {}
-            try { if (typeof window.applyPermissionsToUI === 'function') window.applyPermissionsToUI(); } catch (_) {}
-            try { if (typeof initAppListeners === 'function') void initAppListeners().catch(function () {}); } catch (_) {}
+            try { if (window.__aqariLog) window.__aqariLog('USER_DOC_UNVERIFIED', { msg: 'ملف المستخدم مش مقروء (' + window.__aqariFallback.userDoc + ') — بطاقة تحقق، مش دخول', step: 'user-doc' }); } catch (_) {}
+            try { if (window.__aqariStep) window.__aqariStep('ready'); } catch (_) {}
+            /* bounded: after three unverified attempts the init counts as done, so later auth events do
+               not each spend another 8-second read. The retry button and the timer both clear it again. */
+            if (window.__aqariMinimalTries >= 3) window.__aqariAuthInitDone = user.uid;
             setTimeout(function () {
                 try {
+                    /* bounded: after three attempts only the button can retry, otherwise a dead backend
+                       would cost a new eight-second read and a card re-render every twelve seconds */
+                    if ((window.__aqariMinimalTries || 0) >= 3) return;
                     if (!auth || !auth.currentUser) return;
-                    getDocFromServer(doc(db, 'users', auth.currentUser.uid)).then(function (d) {
-                        if (!d || !d.exists()) return;
-                        var __d = d.data() || {};
-                        var __r = String(__d.role || '').trim();
-                        if (!__r) return;
-                        window.currentUserRole = __r.toLowerCase() === 'admin' ? 'admin' : __r;
-                        window.currentUserName = __d.name || '';
-                        window.loggedInUserName = window.currentUserName;
-                        window.__aqariMinimalSession = false;
-                        try { localStorage.setItem('aqari_last_role_v1:' + auth.currentUser.uid, window.currentUserRole); } catch (e) {}
-                        if (typeof window.applyPermissionsToUI === 'function') window.applyPermissionsToUI();
-                        try { if (window.__aqariLog) window.__aqariLog('USER_DOC_RECOVERED', { msg: 'ملف المستخدم رجع في المحاولة الخلفية: ' + window.currentUserRole, step: 'user-doc' }); } catch (_) {}
-                    }).catch(function () {});
+                    /* a timer scheduled before a successful recovery must not fire after it */
+                    if (window.__aqariAuthInitDone === auth.currentUser.uid) return;
+                    window.__aqariAuthInitDone = null;
+                    __handleAuthState(auth.currentUser);
                 } catch (_) {}
             }, 4000);
             return;
         }
+        window.__aqariMinimalTries = 0;
+        /* the card is a fixed full-screen overlay: if an earlier attempt put it up it has to go before
+           the app section is shown, or it sits on top of a working app until a reload */
+        try {
+            var __vc = document.getElementById('verifyCard');
+            if (__vc) { if (typeof __vc.remove === 'function') __vc.remove(); else if (__vc.parentNode) __vc.parentNode.removeChild(__vc); }
+        } catch (_) {}
         /*__AQ_RESILIENCE_END__*/
         
         // 💡 الحل الجذري: لو الحساب اتعمل في فايربيز بس الداتابيز رفضته، ننشئ له ملف إجباري برتبة (قيد المراجعة)
@@ -490,7 +542,6 @@ const __handleAuthState = async (user) => {
                 try { window.__aqariLog && window.__aqariLog('INIT_LISTENERS_FAILED', { msg: String((e && e.message) || e), step: 'listeners' }); } catch (_) {}
             });
         }
-        try { localStorage.setItem('aqari_last_role_v1:' + user.uid, window.currentUserRole || ''); } catch (e) {}
         if (!__rolesLoadFailed) window.__aqariAuthInitDone = user.uid;
         } finally { window.__aqariAuthInitBusy = null; }
     } else {
