@@ -1,6 +1,16 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+    <script>
+    /* بوابة العميل: علم مبكر قبل أي موديول. لو الرابط فيه ?portal، التطبيق كله مايتشغّلش،
+       والكشف بيقرأ المستند اللي محتاجه بس. (تغيير في ملف البوابة ده لوحده.) */
+    (function () {
+        try {
+            var q = new URLSearchParams(location.search);
+            if (q.has('portal')) window.__AQARI_PORTAL = q.get('portal') || '';
+        } catch (e) {}
+    })();
+    </script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Inventory عقاري اليوم</title>
@@ -329,6 +339,7 @@
 })();
 </script>
 <script>
+
 /* ================= INSTRUMENTED BUILD - DEMO ONLY - TEMPORARY =================
    Build tag stays e67bdcc because the version guard reloads the page once when the tag differs from
    version.json, and a reload would wipe the instrument. Identity is window.__AQARI_INSTR, printed on
@@ -342,7 +353,7 @@
      HTML   - every innerHTML assignment of 20000 characters or more, with the element id and length
    Nothing here changes behaviour: every wrapper calls through, and the innerHTML hook calls the
    original setter. */
-window.__AQARI_INSTR = 'INSTR-20261216b';
+window.__AQARI_INSTR = 'INSTR-20261216c';
 (function () {
     var KEY = 'aqari_instr_v1', CAP = 220, SEQ = 0, wraps = {};
     var T0 = (window.performance && performance.now) ? performance.now() : Date.now();
@@ -457,6 +468,7 @@ window.__AQARI_INSTR = 'INSTR-20261216b';
         }
     } catch (e) {}
 
+    window.__aqariInstrFlush = flush;
     window.__aqariInstrDump = function () { return read(); };
     window.__aqariInstrClear = function () { try { localStorage.removeItem(KEY); } catch (e) {} return true; };
     var nav = 'navigate';
@@ -470,6 +482,70 @@ window.__AQARI_INSTR = 'INSTR-20261216b';
                 + 'length. Every record is written to localStorage aqari_instr_v1 the moment it happens, starts included, '
                 + 'so a wedged tab leaves the last start behind and that start names the function.' });
     try { console.warn('[INSTR] ' + window.__AQARI_INSTR + ' - demo only, not a production build'); } catch (e) {}
+})();
+</script>
+<script>
+/* حارس التحديث التلقائي: كل نشر جديد له رقم نسخة في version.json. لو الصفحة المفتوحة أقدم، بتتحدث لوحدها مرة واحدة عند الفتح (بدون مسح كاش)، ولو الصفحة مفتوحة من فترة بتظهر شريط تحديث. */
+window.__AQARI_BUILD = 'edaa0b3';
+(function () {
+    var B = window.__AQARI_BUILD, K = 'aqari_build_reload', last = Date.now();
+    /* تحديث تلقائي بس والصفحة زي ما هي: أول لمسة أو أول حرف من المستخدم بتلغي الريلود التلقائي
+       وتحوّله لشريط قابل للضغط، عشان ما نضيّعش شغل نصّه (تشييك في الجدول، معاينة استيراد، ترتيب، قراءة ثم كتابة). */
+    var touched = false;
+    function markTouched() { touched = true; }
+    try {
+        window.addEventListener('pointerdown', markTouched, true);
+        window.addEventListener('keydown', markTouched, true);
+    } catch (e) {}
+    function userBusy() {
+        try {
+            if (touched) return true;
+            if (window.__aqariFormDirty === true) return true;
+            var a = document.activeElement;
+            if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || a.isContentEditable)) return true;
+        } catch (e) {}
+        return false;
+    }
+    function go(nb) { var u = new URL(location.href); u.searchParams.set('_b', nb); u.searchParams.set('_t', String(Date.now())); location.replace(u.toString()); }
+    function banner(nb, msg, clickable) {
+        var d = document.getElementById('aqariUpdBar');
+        if (!d) {
+            d = document.createElement('div'); d.id = 'aqariUpdBar';
+            /* تحت الشاشة مش فوقها: الشريط مكانش لازم يغطي الهيدر وأزرار التنقل */
+            d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483000;background:#25303b;color:#fff;text-align:center;padding:8px;font:700 13px sans-serif';
+            (document.body || document.documentElement).appendChild(d);
+        }
+        d.textContent = msg || 'يوجد تحديث جديد للنظام. اضغط هنا للتحديث';
+        d.style.cursor = (clickable === false) ? 'default' : 'pointer';
+        d.onclick = (clickable === false) ? null : function () { go(nb); };
+    }
+    function check(auto) {
+        fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+            /* INSTR: نتيجة فحص النسخة — البناء اللي لقاه، والبناء اللي إحنا عليه، وهل قرر يعمل ريلود. */
+            try { if (window.__aqariInstrFlush) window.__aqariInstrFlush({ k: 'GUARD', found: (j && j.build) || null, mine: B, willReload: !!(j && j.build && j.build !== B), at: Math.round(performance.now()) }); } catch (e) {}
+            if (!j || !j.build) return;
+            var fromUrl = null; try { fromUrl = new URL(location.href).searchParams.get('_b'); } catch (e) {}
+            if (j.build === B) { try { sessionStorage.removeItem(K); } catch (e) {} return; }
+            if (fromUrl === j.build) return;
+            var tried = null; try { tried = sessionStorage.getItem(K); } catch (e) {}
+            /* إعادة تحميل تلقائية مرة واحدة بس، ومن لينك نضيف (من غير _b). لو اللينك جاي من تحديث قبل كده
+               منعملش ريلود تاني حتى لو المتصفح رافض يخزن sessionStorage — كده مستحيل يحصل ريلود متكرر. */
+            /* جهاز أول مرة يشوف النظام: بنسجّل البناء وبنقف مكاننا، مفيش ريلود أول زيارة. */
+            var seen = null; try { seen = localStorage.getItem('aqari_build_seen'); } catch (e) {}
+            if (!seen) { try { localStorage.setItem('aqari_build_seen', j.build); } catch (e) {} return; }
+            if (seen !== j.build) { try { localStorage.setItem('aqari_build_seen', j.build); } catch (e) {} }
+            /* الريلود التلقائي مرة واحدة لكل بناء، وبس لو الصفحة ما اتلمستش ولسه مفيش حد بيكتب */
+            if (auto && !fromUrl && tried !== j.build && !userBusy()) { try { sessionStorage.setItem(K, j.build); } catch (e) {} if (window.__aqariStep) window.__aqariStep('version-reload', j.build); go(j.build); return; }
+            /* جربنا ريلود للنسخة دي وبعدنا لسه على القديمة: السيرفر لسه بيوزع، منعملش ريلود تاني ولا نزعج المستخدم */
+            if (tried === j.build) { banner(j.build, 'السيرفر لسه بيوزع النسخة الجديدة، جرّب بعد دقيقة', false); return; }
+            banner(j.build);
+        }).catch(function () {});
+    }
+    check(true);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - last > 300000) { last = Date.now(); check(false); } });
+    /* نقطة واحدة للتحديث: الـservice worker بينده عليها لما بناء جديد ياخد السيطرة،
+       فمفيش مسار تاني بيعمل ريلود لوحده (ومفيش ريلود مزدوج). */
+    window.__aqariUpdateCheck = function (auto) { try { check(auto !== false); } catch (e) {} };
 })();
 </script>
 <script>
@@ -1056,7 +1132,6 @@ async function fetchAndCacheKey(key, target, meta) {
         } finally {
             inflightFetches.delete(key);
         }
-
     })();
     inflightFetches.set(key, p);
     return p;
@@ -1591,6 +1666,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('customerPortalSection').classList.remove('hidden');
     document.getElementById('customerPortalSection').classList.add('flex');
     if (document.getElementById('initialLoader')) document.getElementById('initialLoader').style.display = 'none';
+    /* السبلاش مش جزء من الكشف: بنقفله فوراً بدل ما يقعد 30 ثانية مستني إقلاع مش جاي. */
+    try {
+        var __sp = document.getElementById('aqariSplash');
+        if (__sp) { __sp.classList.add('aqs-out'); document.documentElement.classList.remove('aqs-on'); setTimeout(function () { if (__sp.parentNode) __sp.parentNode.removeChild(__sp); }, 320); }
+    } catch (e) {}
 
     var portalBody = document.getElementById('portalBody');
     var portalChip = document.getElementById('portalBuyerChip');
@@ -2108,7 +2188,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 </style>
     <script src="excel_style.js?v=edaa0b3"></script>
     <script src="state.js?v=edaa0b3"></script>
-    <script src="ui.js?v=edaa0b3"></script>
+    <script>
+    /* بوابة العميل: ui.js مايتحمّلش على مسار الكشف. هو اللي بيشغّل مؤقّت كل 3 ثواني
+       (بيقرا getComputedStyle للّودر = layout) وبيحمّل assistant.js و whatsnew.js و user_limit.js.
+       الكشف مابيستخدمش أي دالة منّه. بره مسار الكشف بيتحمّل زي ما كان، بنفس ترتيب المستند. */
+    if (!window.__AQARI_PORTAL) {
+        document.write('<script src="ui.js?v=edaa0b3"><\/script>');
+    }
+    </script>
     
     <script type="module" src="inventory.js?v=edaa0b3"></script>
     
@@ -2121,6 +2208,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 /* تحميل موديولات التطبيق بإصدار البيلد نفسه: قبل كده كانت مثبتة على أرقام ثابتة
    (auth.js?v=edaa0b3 ...) فالتحديث مكنش بيوصل للمتصفحات اللي عندها نسخة قديمة في الكاش. */
 (function () {
+    /* بوابة العميل: مفيش تحميل لموديولات التطبيق. الكشف بيقرأ مستنده لوحده. */
+    if (window.__AQARI_PORTAL) return;
     var B = window.__AQARI_BUILD || '1';
     ['auth.js', 'admin.js', 'finance.js', 'features.js'].forEach(function (f) {
         var s = document.createElement('script');
@@ -5620,7 +5709,7 @@ html:not(.dark):not(.ow) #adminReportModal #reportTableWrap thead th:first-child
     function draw() {
         var d = document.getElementById('aqariStatusLine');
         if (!d) { d = document.createElement('div'); d.id = 'aqariStatusLine'; d.style.cssText = 'position:fixed;bottom:2px;left:6px;z-index:1;font:10px sans-serif;color:#7b8794;opacity:.6;pointer-events:none;direction:ltr'; document.body.appendChild(d); }
-        d.textContent = 'build ' + window.__AQARI_BUILD + (window.__AQARI_INSTR ? ' ' + window.__AQARI_INSTR : '') + ' | cache ' + size() + ' KB';
+        d.textContent = 'build ' + window.__AQARI_BUILD + ' | cache ' + size() + ' KB';
     }
     window.__aqariStatus = function () { return { build: window.__AQARI_BUILD, cacheKB: size() }; };
     window.addEventListener('load', function () { setTimeout(draw, 1500); setInterval(draw, 60000); });
