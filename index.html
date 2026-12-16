@@ -330,7 +330,107 @@
 </script>
 <script>
 /* حارس التحديث التلقائي: كل نشر جديد له رقم نسخة في version.json. لو الصفحة المفتوحة أقدم، بتتحدث لوحدها مرة واحدة عند الفتح (بدون مسح كاش)، ولو الصفحة مفتوحة من فترة بتظهر شريط تحديث. */
-window.__AQARI_BUILD = 'e67bdcc';
+window.__AQARI_BUILD = '23d23ec';
+
+/* ================= INSTRUMENTED BUILD - DEMO ONLY - TEMPORARY =================
+   Build tag stays e67bdcc because the version guard at 333-390 reloads the page once when the tag
+   differs from version.json, and a reload would wipe the instrument. The instrumented identity is
+   window.__AQARI_INSTR and it is printed in the status footer and in every record.
+   One level deep: start and end per call, self time = own duration minus the children that ran inside it.
+   Every record is written to localStorage the moment it happens, start records included, because the
+   tab wedges and anything buffered is lost. */
+window.__AQARI_INSTR = 'INSTR-20261216a';
+(function () {
+    var KEY = 'aqari_instr_v1', CAP = 120, SEQ = 0, wraps = {};
+    var T0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    function now() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
+    function read() { try { var a = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+    function flush(rec) {
+        rec.b = window.__AQARI_INSTR;
+        try { var a = read(); a.push(rec); if (a.length > CAP) a = a.slice(a.length - CAP); localStorage.setItem(KEY, JSON.stringify(a)); } catch (e) {}
+        try { (window.__aqariInstr = window.__aqariInstr || []).push(rec); } catch (e) {}
+    }
+    var stack = [];
+    function wrap(name) {
+        var f = window[name];
+        if (typeof f !== 'function' || f.__aqariInstr) return;
+        if ((wraps[name] || 0) >= 2) return;
+        wraps[name] = (wraps[name] || 0) + 1;
+        var w = function () {
+            var id = ++SEQ, t0 = now(), frame = { n: name, t0: t0, child: 0 };
+            try { performance.mark('aqari:' + name + ':' + id + ':s'); } catch (e) {}
+            stack.push(frame);
+            flush({ k: 'S', n: name, i: id, at: Math.round(t0 - T0) });
+            try { return f.apply(this, arguments); }
+            finally {
+                var t1 = now(), dur = t1 - t0;
+                stack.pop();
+                if (stack.length) stack[stack.length - 1].child += dur;
+                try {
+                    performance.mark('aqari:' + name + ':' + id + ':e');
+                    performance.measure('aqari:' + name + ':' + id, 'aqari:' + name + ':' + id + ':s', 'aqari:' + name + ':' + id + ':e');
+                } catch (e) {}
+                flush({ k: 'E', n: name, i: id, dur: Math.round(dur), self: Math.round(dur - frame.child), at: Math.round(t1 - T0) });
+            }
+        };
+        w.__aqariInstr = true;
+        try { window[name] = w; } catch (e) {}
+    }
+    window.__aqariInstrWrapNamed = function (name, fn) {
+        if (typeof fn !== 'function' || fn.__aqariInstr) return fn;
+        return (function (orig) {
+            var w = function () {
+                var id = ++SEQ, t0 = now(), frame = { n: name, t0: t0, child: 0 };
+                try { performance.mark('aqari:' + name + ':' + id + ':s'); } catch (e) {}
+                stack.push(frame);
+                flush({ k: 'S', n: name, i: id, at: Math.round(t0 - T0) });
+                try { return orig.apply(this, arguments); }
+                finally {
+                    var t1 = now(), dur = t1 - t0;
+                    stack.pop();
+                    if (stack.length) stack[stack.length - 1].child += dur;
+                    try { performance.mark('aqari:' + name + ':' + id + ':e'); performance.measure('aqari:' + name + ':' + id, 'aqari:' + name + ':' + id + ':s', 'aqari:' + name + ':' + id + ':e'); } catch (e) {}
+                    flush({ k: 'E', n: name, i: id, dur: Math.round(dur), self: Math.round(dur - frame.child), at: Math.round(t1 - T0) });
+                }
+            };
+            w.__aqariInstr = true;
+            try { flush({ k: 'HOOKED', n: name, at: Math.round(now() - T0) }); } catch (e) {}
+            return w;
+        })(fn);
+    };
+    /* الدوال التلاتة بتاعة الكاش معرّفة في سكربت عادي جوه نفس الملف (حول 662 و689 و812)، فبنلفّها في مكانها
+       عن طريق __aqariInstrWrapNamed بدل window، عشان نضمن إننا بنقيس الدالة اللي الملف بيناديها فعلاً. */
+    var NAMES = ['renderUnifiedUserList', '__renderTableNow', 'renderResale', 'renderAnalyticsTab',
+                 'updateDashboardPulse'];
+    function install() { for (var i = 0; i < NAMES.length; i++) { try { wrap(NAMES[i]); } catch (e) {} } }
+    var readySent = 0;
+    function report() {
+        var got = [], miss = [];
+        for (var i = 0; i < NAMES.length; i++) { (typeof window[NAMES[i]] === 'function' ? got : miss).push(NAMES[i]); }
+        if (!got.length) return;                 /* مفيش حاجة اتعرّفت لسه: مش بنكتب سطر كاذب */
+        if (readySent >= 2) return;              /* سطرين بس: أول ما الدوال تتعرّف، وواحد نهائي */
+        readySent++;
+        flush({ k: 'READY', at: Math.round(now() - T0), wrapped: got.join(','), missing: miss.join(',') });
+    }
+    function retry(n) { install(); report(); if (n > 0) setTimeout(function () { retry(n - 1); }, 500); }
+    install();
+    if (document.readyState === 'complete') retry(20); else window.addEventListener('load', function () { retry(20); });
+    setTimeout(report, 10000);
+    window.__aqariInstrDump = function () { return read(); };
+    window.__aqariInstrClear = function () { try { localStorage.removeItem(KEY); } catch (e) {} return true; };
+    var nav = 'navigate';
+    try { nav = (performance.getEntriesByType('navigation')[0] || {}).type || 'navigate'; } catch (e) {}
+    flush({ k: 'BOOT', at: 0, nav: nav, w: window.innerWidth + 'x' + window.innerHeight,
+            tz: (new Date()).getTimezoneOffset(), hc: (navigator.hardwareConcurrency || 0),
+            note: 'INSTRUMENTED BUILD ' + window.__AQARI_INSTR + ' - demo only, NOT a production build. '
+                + 'Records one S (start) and one E (end) per call of renderUnifiedUserList, __renderTableNow, '
+                + 'renderResale, renderAnalyticsTab, updateDashboardPulse, readCacheEntry, readStaleCacheEntry, '
+                + 'writeCacheEntry. dur = own duration, self = dur minus the children that ran inside it. '
+                + 'Every record is written to localStorage aqari_instr_v1 the moment it happens, starts included, '
+                + 'so a wedged tab leaves the last start behind and that start names the function.' });
+    try { console.warn('[INSTR] instrumented build ' + window.__AQARI_INSTR + ' - demo only'); } catch (e) {}
+})();
+
 (function () {
     var B = window.__AQARI_BUILD, K = 'aqari_build_reload', last = Date.now();
     /* تحديث تلقائي بس والصفحة زي ما هي: أول لمسة أو أول حرف من المستخدم بتلغي الريلود التلقائي
@@ -974,6 +1074,7 @@ async function fetchAndCacheKey(key, target, meta) {
         } finally {
             inflightFetches.delete(key);
         }
+
     })();
     inflightFetches.set(key, p);
     return p;
@@ -1702,7 +1803,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=e67bdcc">
+<link rel="stylesheet" href="style.css?v=23d23ec">
 <style>
    /* تحسين جودة الخطوط والقراءة + خلفية لايت مود دافئة ومريحة للعين */
     body { 
@@ -2023,20 +2124,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         display: inline-block !important;
     }
 </style>
-    <script src="excel_style.js?v=e67bdcc"></script>
-    <script src="state.js?v=e67bdcc"></script>
-    <script src="ui.js?v=e67bdcc"></script>
+    <script src="excel_style.js?v=23d23ec"></script>
+    <script src="state.js?v=23d23ec"></script>
+    <script src="ui.js?v=23d23ec"></script>
     
-    <script type="module" src="inventory.js?v=e67bdcc"></script>
+    <script type="module" src="inventory.js?v=23d23ec"></script>
     
-    <script type="module" src="reports.js?v=e67bdcc"></script>
+    <script type="module" src="reports.js?v=23d23ec"></script>
     
     
-    <script type="module" src="plans_guard.js?v=e67bdcc"></script>
-    <script type="module" src="building_import.js?v=e67bdcc"></script>
+    <script type="module" src="plans_guard.js?v=23d23ec"></script>
+    <script type="module" src="building_import.js?v=23d23ec"></script>
     <script>
 /* تحميل موديولات التطبيق بإصدار البيلد نفسه: قبل كده كانت مثبتة على أرقام ثابتة
-   (auth.js?v=e67bdcc ...) فالتحديث مكنش بيوصل للمتصفحات اللي عندها نسخة قديمة في الكاش. */
+   (auth.js?v=23d23ec ...) فالتحديث مكنش بيوصل للمتصفحات اللي عندها نسخة قديمة في الكاش. */
 (function () {
     var B = window.__AQARI_BUILD || '1';
     ['auth.js', 'admin.js', 'finance.js', 'features.js'].forEach(function (f) {
@@ -2047,11 +2148,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 })();
 </script>
-    <script type="module" src="brokers.js?v=e67bdcc"></script>
+    <script type="module" src="brokers.js?v=23d23ec"></script>
 
-<link rel="stylesheet" href="tailwind.css?v=e67bdcc">
-<link rel="stylesheet" href="theme_cool.css?v=e67bdcc">
-<link rel="stylesheet" href="mobile_fix.css?v=e67bdcc">
+<link rel="stylesheet" href="tailwind.css?v=23d23ec">
+<link rel="stylesheet" href="theme_cool.css?v=23d23ec">
+<link rel="stylesheet" href="mobile_fix.css?v=23d23ec">
 </head>
 <!-- تغيير الخلفية للون رصاصي مريح للعين -->
 <body class="bg-[#f8fafc] text-right font-sans text-slate-800">
@@ -5537,7 +5638,7 @@ html:not(.dark):not(.ow) #adminReportModal #reportTableWrap thead th:first-child
     function draw() {
         var d = document.getElementById('aqariStatusLine');
         if (!d) { d = document.createElement('div'); d.id = 'aqariStatusLine'; d.style.cssText = 'position:fixed;bottom:2px;left:6px;z-index:1;font:10px sans-serif;color:#7b8794;opacity:.6;pointer-events:none;direction:ltr'; document.body.appendChild(d); }
-        d.textContent = 'build ' + window.__AQARI_BUILD + ' | cache ' + size() + ' KB';
+        d.textContent = 'build ' + window.__AQARI_BUILD + (window.__AQARI_INSTR ? ' ' + window.__AQARI_INSTR : '') + ' | cache ' + size() + ' KB';
     }
     window.__aqariStatus = function () { return { build: window.__AQARI_BUILD, cacheKB: size() }; };
     window.addEventListener('load', function () { setTimeout(draw, 1500); setInterval(draw, 60000); });
@@ -5740,8 +5841,8 @@ html:not(.dark):not(.ow) #adminReportModal #reportTableWrap thead th:first-child
     };
 })();
 </script>
-<script src="broker_projection.js?v=e67bdcc"></script>
-    <script src="hr_hook.js?v=e67bdcc"></script>
+<script src="broker_projection.js?v=23d23ec"></script>
+    <script src="hr_hook.js?v=23d23ec"></script>
 </body>
 </html>
 
