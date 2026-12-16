@@ -1,8 +1,23 @@
 // auth.js
 import { db, auth, rtdb } from './firebase-config.js';
-import { collection, onSnapshot, doc, getDoc, getDocFromCache, getDocFromServer, getDocs, getDocsFromServer, setDoc, query, orderBy, limit, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { collection, onSnapshot as __rawOnSnapshot, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, setDoc, query, orderBy, limit, where, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+const onSnapshot = (window.__aqariSnapWrap ? window.__aqariSnapWrap(__rawOnSnapshot, "auth") : __rawOnSnapshot);
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail, RecaptchaVerifier, signInWithPhoneNumber } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { ref, set, onValue, onDisconnect, remove } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+
+/* ===== مرآة صلاحيات الرتب للسيرفر =====
+   السيرفر (Firestore rules) ما يقدرش يقرأ الرتبة من ملف المستخدم لأنه مخزّن بالاسم بس،
+   والرتبة نفسها معرّفها عشوائي. فالمرآة دي مستند لكل رتبة باسمها فيه نفس الـ perms،
+   والقواعد بتقرأ منها. كل كتابة على الرتبة بتحصل في نفس الـ batch مع كتابة المرآة،
+   فمستحيل الاتنين يختلفوا. */
+window.__rolePermsRef = (roleName) => doc(db, 'rolePerms', String(roleName || '').trim());
+window.__roleMirrorWrite = (batch, roleName, perms, oldRoleName) => {
+    const name = String(roleName || '').trim();
+    if (!name) throw new Error('اسم الرتبة فاضي: مينفعش تتكتب مرآة الصلاحيات.');
+    batch.set(window.__rolePermsRef(name), { name: name, perms: perms || {}, time: serverTimestamp() }, { merge: true });
+    const old = String(oldRoleName || '').trim();
+    if (old && old !== name) batch.delete(window.__rolePermsRef(old));
+};
 
 /* ==== حساب فني مش شخص ====
    حساب الصيانة (support) مش موظف: ممنوع يظهر في المرتبات أو العمولات أو أي قايمة أشخاص.
@@ -48,7 +63,7 @@ const withTimeout = (p, ms, tag) => Promise.race([
     new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('timeout: ' + tag), { code: 'aqari/timeout', tag })), ms))
 ]);
 
-const PROPERTIES_CACHE_KEY = 'aqari_demo1e387::realstate_properties_cache_v1';
+const PROPERTIES_CACHE_KEY = 'realstate_properties_cache_v1';
 const PROPERTIES_CACHE_TTL_MS = 15 * 60 * 1000;
 
 const readStorageCache = (key) => {
@@ -87,8 +102,6 @@ window.loadPropertiesFromCacheOrFirestore = async (forceRefresh = false) => {
     if (!forceRefresh) {
         const cached = readStorageCache(PROPERTIES_CACHE_KEY);
         if (cached && Array.isArray(cached.data) && isCacheFresh(cached) && propsCacheUsable(cached)) {
-            /* نسخة الجلسة كاش برضه: الهيدر ميعتبرهاش أرقام مؤكدة (updateDashboardPulse) */
-            window.__propsValidated = false;
             window.dataStore = cached.data;
             window.__propsDataTs = Number(cached.timestamp) || 0;
             if (typeof window.renderTable === 'function') window.renderTable();
@@ -104,8 +117,11 @@ window.loadPropertiesFromCacheOrFirestore = async (forceRefresh = false) => {
         const soldProps = window.dataStore ? window.dataStore.filter(p => p.status === 'تم البيع') : [];
         window.dataStore = [...availableProps, ...soldProps];
         window.__propsDataTs = Date.now();
-        /* قراءة السيرفر دي هي اللي بتأكد الأرقام للهيدر */
-        window.__propsValidated = true;
+        /* قراءة السيرفر دي هي اللي بتأكد الأرقام للهيدر — بس بشرط إنها فعلاً من السيرفر.
+           لو النقل واقع، getDocs بترجع snapshot من الكاش (fromCache) غالباً فاضي، ولو علّمنا
+           الفلاج هنا الهيدر يطبع صفر واثق ومسار «…» ثم «؟» في features.js مايشتغلش. */
+        const __fc = !!(snap && snap.metadata && snap.metadata.fromCache);
+        if (!__fc) window.__propsValidated = true;
         /* مينفعش نكتب نسخة جزئية في كاش الجلسة: قراءة رجعت من غير ولا وحدة متاحة/معلقة/محجوزة
            كانت هي اللي بتسمّم الكاش وتخلي الهيدر يفضل صفر على وحدات معروضة. */
         if (availableProps.length > 0) {
@@ -134,6 +150,24 @@ window.loadPropertiesFromCacheOrFirestore = async (forceRefresh = false) => {
         try {
             const d = ev && ev.detail;
             if (!d || d.col !== 'properties' || !d.snap || !Array.isArray(d.snap.docs)) return;
+            /* نقبل قراءة قايمة المتاح بس. قراءة قايمة المباع (status in ['تم البيع','تم الحجز'])
+               بتيجي بنفس col وبنفس الحدث، ولو قبلناها بنستبدل dataStore بوحدات المباع بس،
+               فالوحدات المتاحة تختفي من الجدول والشيبس لحد ما الصفحة تتعمل لها reload. */
+            const __k = String(d.key || '');
+            /* الشرط الأول (بوابة): بنكمل بس لو الحدث جاي من قراءة قايمة المتاح ونتيجته فيها وحدات.
+               أي مفتاح تاني — قايمة المباع، قايمة المحذوف، أي شكل لسه محدش شافه — بيرجع من هنا،
+               وكذلك أي نتيجة فاضية. مش بنحاول نعدد الأشكال الممنوعة، بنسمح بواحد بس.
+               الشرط التاني (حزام): لو لسه فيه مستند «تم البيع» في النتيجة، مش قايمة متاح. */
+            if (__k.indexOf('متاح') === -1 || !d.snap.docs.length) return;
+            for (let __i = 0; __i < d.snap.docs.length; __i++) {
+                let __st = '';
+                try {
+                    const __x = d.snap.docs[__i];
+                    const __dd = (typeof __x.data === 'function') ? __x.data() : (__x.data || __x);
+                    __st = String((__dd && __dd.status) || '');
+                } catch (e) { __st = ''; }
+                if (__st === 'تم البيع') return;
+            }
             const availableProps = d.snap.docs.map(x => ({ id: x.id, ...x.data() }));
             const soldProps = Array.isArray(window.dataStore) ? window.dataStore.filter(p => p.status === 'تم البيع') : [];
             const next = [...availableProps, ...soldProps];
@@ -165,14 +199,6 @@ window.forceSyncPropertiesData = async () => {
     }
 };
 
-try {
-    document.addEventListener('visibilitychange', function () {
-        if (!document.hidden && window.__aqariPermsDirty && typeof window.applyPermissionsToUI === 'function') {
-            try { window.applyPermissionsToUI(); } catch (e) {}
-        }
-    });
-} catch (e) {}
-
 window.ensureForceSyncButton = () => {
     if (document.getElementById('forceSyncBtn')) return;
     const target = document.getElementById('appSection') || document.body;
@@ -195,39 +221,14 @@ const __handleAuthState = async (user) => {
         window.__aqariAuthReady = true;
         if (window.__aqariStep) window.__aqariStep('auth-state', 'signed-in');
         
-        let userDoc = null;
-        /* ===== مسار الإقلاع: خلف علم، مقفول افتراضيًا (2026-12-15) =====
-           العلم ON: كاش الأول (فوري) ثم السيرفر في الخلفية، وكل محاولة بسقف بيقفلها.
-           العلم OFF (الافتراضي): نفس السلوك القديم بالحرف — قراءة سيرفر بدون سقف
-           وبعدها كاش، عشان أي قراءة متأخرة تترسم بدل ما الإقلاع يتقفل على سبينر ميت. */
-        const __CACHE_FIRST = (window.__AQARI_CACHE_FIRST === true);
-        let __fromCache = false;
-        if (__CACHE_FIRST) {
-            try {
-                userDoc = await getDocFromCache(doc(db, 'users', user.uid));
-                __fromCache = !!(userDoc && userDoc.exists && userDoc.exists());
-            } catch (e) { __fromCache = false; }
-            if (!__fromCache) {
-                try {
-                    userDoc = await withTimeout(getDocFromServer(doc(db, 'users', user.uid)), 8000, 'users-doc');
-                } catch (e) {
-                    console.warn('Server read of user doc failed, falling back to cache', e);
-                    try { userDoc = await withTimeout(getDoc(doc(db, 'users', user.uid)), 6000, 'users-doc-cache'); } catch (e2) { userDoc = null; }
-                }
-            }
-            if (!userDoc) {
-                if (window.__aqariLog) window.__aqariLog('BOOT_HANG', { msg: 'ملف المستخدم مش موجود لا في الكاش ولا من السيرفر — المحاولة اتقفلت', step: 'user-doc', elapsed: 14000 });
-                if (typeof window.__aqariBootFail === 'function') { window.__aqariBootFail('تعذر قراءة بيانات حسابك. اتأكد من النت وحدّث الصفحة.'); return; }
-                throw new Error('user-doc-unavailable');
-            }
-        } else {
-            try {
-                userDoc = await getDocFromServer(doc(db, 'users', user.uid));
-            } catch (e) {
-                console.warn('Server read of user doc failed, falling back to cache', e);
-                userDoc = await getDoc(doc(db, 'users', user.uid));
-            }
+        let userDoc;
+        try {
+            userDoc = await withTimeout(getDocFromServer(doc(db, 'users', user.uid)), 8000, 'users-doc');
+        } catch (e) {
+            console.warn('Server read of user doc failed, falling back to cache', e);
+            userDoc = await getDoc(doc(db, 'users', user.uid));
         }
+        
         // 💡 الحل الجذري: لو الحساب اتعمل في فايربيز بس الداتابيز رفضته، ننشئ له ملف إجباري برتبة (قيد المراجعة)
         if (!userDoc.exists()) {
             await setDoc(doc(db, 'users', user.uid), { 
@@ -261,26 +262,6 @@ const __handleAuthState = async (user) => {
         }
         window.currentUserTeamId = userDoc.data().teamId || '';
         if (window.__aqariStep) window.__aqariStep('user-doc', window.currentUserRole);
-        /* الكاش كفّل الدخول؛ بنجيب الحقيقة من السيرفر في الخلفية ونطبّق الفرق غير الحسّاس
-           (الاسم والتيم). لو الدور مختلف بنسجله في السجل ومش بنقلبه في نص الجلسة. */
-        if (__fromCache) {
-            setTimeout(() => {
-                try {
-                    getDocFromServer(doc(db, 'users', user.uid)).then((fresh) => {
-                        if (!fresh || !fresh.exists()) return;
-                        const d = fresh.data() || {};
-                        const r = String(d.role || '').trim();
-                        if (r && r.toLowerCase() !== String(window.currentUserRole || '').toLowerCase()) {
-                            if (window.__aqariLog) window.__aqariLog('ROLE_MISMATCH', { msg: 'دور مختلف بين الكاش والسيرفر: ' + r + ' / ' + window.currentUserRole, step: 'user-doc' });
-                        }
-                        const t = d.teamId || '';
-                        if (t !== (window.currentUserTeamId || '')) { window.currentUserTeamId = t; if (typeof window.applyPermissionsToUI === 'function') window.applyPermissionsToUI(); }
-                        const nm = d.name || '';
-                        if (nm && nm !== window.currentUserName) { window.currentUserName = nm; window.loggedInUserName = nm; }
-                    }).catch(() => {});
-                } catch (e) {}
-            }, 1200);
-        }
         window.currentUserName = userDoc.data().name || '';
         window.loggedInUserName = window.currentUserName;
         
@@ -330,6 +311,13 @@ const __handleAuthState = async (user) => {
         if (window.__sessionGuardUnsub) { try { window.__sessionGuardUnsub(); } catch (e) {} }
         window.__sessionGuardUnsub = onSnapshot(doc(db, 'users', user.uid), (snap) => {
             if (snap.metadata.fromCache && !snap.exists()) return;
+            // مؤشر قراءة الإشعارات للحساب: بنبعته لـ features.js من نفس الـ snapshot بدل قراءات إضافية
+            try {
+                const __notifReadAtCloud = snap.exists() ? Number((snap.data() || {}).notifReadAt || 0) : 0;
+                window.__notifCloudReadAt = __notifReadAtCloud;
+                window.__notifCloudReadAtUid = user.uid;
+                if (typeof window.__onNotifCloudRead === 'function') window.__onNotifCloudRead(__notifReadAtCloud, user.uid);
+            } catch (_) {}
             const r = snap.exists() ? String(snap.data().role || 'pending').trim().toLowerCase() : 'deleted';
             if (r === 'blocked' || r === 'pending' || r === 'deleted') {
                 try { window.__sessionGuardUnsub(); } catch (e) {}
@@ -449,10 +437,6 @@ onAuthStateChanged(auth, (user) => {
 });
 
 window.applyPermissionsToUI = () => {
-    /* التاب المخفي: مفيش داعي نبني DOM ونحسب صلاحيات كل ~3 ثواني والشاشة مقفولة.
-       بنعلّم إن فيه شغل مستحق وبننفذه مرة واحدة لما التاب يرجع يبان. */
-    if (document.hidden) { window.__aqariPermsDirty = true; return; }
-    window.__aqariPermsDirty = false;
     const basePermissions = {
         canAddProp: false,
         canEditProp: false,
@@ -526,6 +510,51 @@ window.applyPermissionsToUI = () => {
     } else {
         const roleObj = (typeof window.rolesStore !== 'undefined' ? window.rolesStore : []).find(r => r.name === window.currentUserRole);
         const p = roleObj && roleObj.perms ? roleObj.perms : {};
+        /* رتبة اسمها مش موجود في قائمة الرتب (غلطة كتابة، أو رتبة اتشالت من غير ما حد ينقل الموظف):
+           في الحالة دي كل الصلاحيات بتبقى مقفولة والسكوت بيخلّي المستخدم يفتكر النظام باظ.
+           بنقولها على الشاشة بصراحة. */
+        try {
+            /* الرتب اللي التطبيق نفسه بيديها صلاحيات بالكود، مش من ملف الرتبة:
+               admin (كل حاجة) وsales (ثلاث صلاحيات الوسطاء). دول مش «رتبة ضايعة» حتى لو
+               مفيش لهم ملف رتبة، فالشريط الأحمر ما يظهرش ليهم. */
+            const _codeGrantedRoles = ['admin', 'sales', 'support', 'customer', 'client', 'blocked', 'pending'];
+            const _roleName = String(window.currentUserRole || '').trim();
+            const _lower = _roleName.toLowerCase();
+            const _mkBar = function (id, text) {
+                if (document.getElementById(id)) return;
+                const _bar = document.createElement('div');
+                _bar.id = id;
+                _bar.setAttribute('role', 'alert');
+                _bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483600;background:#b91c1c;color:#fff;padding:10px 14px;font:700 13px/1.6 system-ui,-apple-system,sans-serif;text-align:center;direction:rtl;box-shadow:0 2px 10px rgba(0,0,0,.25)';
+                _bar.textContent = text;
+                (document.body || document.documentElement).appendChild(_bar);
+            };
+            if (!roleObj && _roleName && _codeGrantedRoles.indexOf(_lower) === -1) {
+                _mkBar('roleMissingBar', 'رتبتك «' + _roleName + '» مش موجودة في قائمة الرتب، فكل الصلاحيات مقفولة. كلّم المسؤول يظبط رتبتك.');
+            }
+            if (_roleName && _codeGrantedRoles.indexOf(_lower) === -1) {
+                getDoc(doc(db, 'rolePerms', _roleName)).then(function (snap) {
+                    if (!snap.exists()) _mkBar('roleMirrorMissingBar', 'صلاحيات رتبتك «' + _roleName + '» مش متزامنة مع السيرفر، فبعض الأزرار هتترفض. كلّم المسؤول.');
+                }).catch(function () {});
+            }
+        } catch (e) {}
+
+        /* المرآة على السيرفر: لو الرتبة موجودة بس مستند rolePerms مش موجود، القواعد هترفض
+           كل حاجة مقفولة بالصلاحيات من غير ما تقول ليه. بنفحصها مرة واحدة عند الدخول. */
+        try {
+            if (roleObj && window.currentUserRole && window.currentUserRole !== 'admin') {
+                getDoc(doc(db, 'rolePerms', String(window.currentUserRole).trim())).then(function (snap) {
+                    if (snap.exists()) return;
+                    if (document.getElementById('roleMirrorMissingBar')) return;
+                    const _mb = document.createElement('div');
+                    _mb.id = 'roleMirrorMissingBar';
+                    _mb.setAttribute('role', 'alert');
+                    _mb.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483600;background:#b91c1c;color:#fff;padding:10px 14px;font:700 13px/1.6 system-ui,-apple-system,sans-serif;text-align:center;direction:rtl;box-shadow:0 2px 10px rgba(0,0,0,.25)';
+                    _mb.textContent = 'صلاحيات رتبتك «' + window.currentUserRole + '» مش متزامنة مع السيرفر، فبعض الأزرار هتترفض. كلّم المسؤول.';
+                    document.body.appendChild(_mb);
+                }).catch(function () {});
+            }
+        } catch (e) {}
 
         window.myPermissions = {
             ...basePermissions,
@@ -538,8 +567,7 @@ window.applyPermissionsToUI = () => {
             canManagePlans: !!(p.canManagePlans || false),
             canChangeStatus: !!(p.canChangeStatus || false),
             canCancelStatus: !!(p.canCancelStatus || false),
-            /* الافتراضي false: أي رتبة مش متظبطة ما تشوفش الريسيل. */
-            canViewResale: p.canViewResale !== undefined ? !!p.canViewResale : false,
+            canViewResale: p.canViewResale !== undefined ? !!p.canViewResale : true,
             canAddResale: !!(p.canAddResale || false),
             canDeleteResale: !!(p.canDeleteResale || false),
             /* ترحيل عند القراءة، من غير أي كتابة على البيانات:
@@ -734,6 +762,8 @@ window.applyPermissionsToUI = () => {
     document.getElementById('sidebarBtnUndoImport')?.classList.toggle('hidden', window.currentUserRole !== 'admin');
     document.getElementById('btnBulkUpload')?.classList.toggle('hidden', !window.myPermissions.canAddProp);
     if (document.getElementById('adminResaleAdd')) document.getElementById('adminResaleAdd').classList.toggle('hidden', !window.myPermissions.canAddResale);
+    /* أزرار الريسيل (إضافة وحدة + رفع شيت) كانت ظاهرة للكل والفورم بس هو اللي بيتخفي.
+       اللي مش معاه الصلاحية ما يشوفش الزرار أصلاً. */
 
     /* زرار «الريسيل» في الشريط: ما يظهرش للي معاهوش صلاحية رؤية الريسيل */
     (function () {
@@ -906,7 +936,7 @@ async function initAppListeners() {
            __propsSideFxTimer = null;
            try { writeStorageCache(PROPERTIES_CACHE_KEY, { data: window.dataStore, timestamp: Date.now() }); } catch (e) {}
            try {
-               const syncChannel = new BroadcastChannel('aqari_demo1e387::aqari_sync_channel');
+               const syncChannel = new BroadcastChannel('aqari_sync_channel');
                syncChannel.postMessage({ type: 'UPDATE_BROKER', payload: window.dataStore });
            } catch (e) {}
        }, 1500);
@@ -952,7 +982,7 @@ async function initAppListeners() {
                    try {
                        if (!(window.soldAndBookedCache instanceof Map)) window.soldAndBookedCache = new Map();
                        window.soldAndBookedCache.set(rid, fresh);
-                       localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
+                       localStorage.setItem('aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
                    } catch (e) {}
                } else {
                    window.dataStore.splice(ix, 1);
@@ -1016,7 +1046,7 @@ async function initAppListeners() {
         if (initialUpdateLoad) { initialUpdateLoad = false; lastForceSeen = stamp; return; }
         if (!stamp || stamp === lastForceSeen) return; // نبضة/دلتا عادية: من غير reload ومن غير مسح كاش
         lastForceSeen = stamp;
-        try { localStorage.setItem('aqari_demo1e387::aqari_resume_view', String(window.currentViewId || window.currentTab || '')); } catch (e) {}
+        try { localStorage.setItem('aqari_resume_view', String(window.currentViewId || window.currentTab || '')); } catch (e) {}
         if(window.showToast) window.showToast("🚀 يتم الآن تحديث النظام للإصدار الأحدث برمجياً...", "success");
         setTimeout(() => { window.location.reload(); }, 1200);
     });
@@ -1044,8 +1074,8 @@ async function initAppListeners() {
 
     const __soldCacheSave = () => {
         try {
-            localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
-            localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_ts_v5', String(Date.now()));
+            localStorage.setItem('aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
+            localStorage.setItem('aqari_sold_booked_cache_ts_v5', String(Date.now()));
         } catch (e) {}
     };
 
@@ -1152,6 +1182,7 @@ async function initAppListeners() {
         } catch (e) {}
         const list = document.getElementById('notifList'); 
         if(list) list.innerHTML = '';
+        window.__notifRaw = [];
         let htmlBuffer = '';
         
         let newNotifsCount = 0;
@@ -1207,6 +1238,7 @@ async function initAppListeners() {
             }
 
             let timeStr = dDoc.data().time ? new Date(dDoc.data().time.toDate()).toLocaleTimeString('ar-EG', {hour: '2-digit', minute:'2-digit'}) : 'الآن';
+            try { window.__notifRaw.push({ id: dDoc.id, msg: msg, timeStr: timeStr, ms: dDoc.data().time ? dDoc.data().time.toDate().getTime() : Date.now() }); } catch (_) {}
 
            // التصميم الجديد: نصوص لليمين، تباين واضح، فواصل نظيفة
            htmlBuffer += `
@@ -1232,6 +1264,9 @@ async function initAppListeners() {
         }
 
         if(list) list.innerHTML = htmlBuffer || '<div class="p-4 text-center text-slate-400 text-xs font-bold italic">لا توجد إشعارات حالياً</div>';
+        /* التحليل بيتنادى هنا مباشرة بعد الكتابة — بدل ما MutationObserver يراقب القايمة
+           ويتحفّز على كل إعادة كتابة. */
+        try { if (typeof window.__aqariParseNotifList === 'function') window.__aqariParseNotifList(); } catch (_) {}
         window.firstLoad = false;
     });
     
@@ -1310,10 +1345,35 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    /* كل حرف كان بيعمل رسمة كاملة لقايمة الموظفين. نفس فكرة renderTableSearchDebounced:
+       تأخير 300 مللي ثانية، فالاسم المكتوب بيكلّف رسمة واحدة بدل رسمة لكل حرف.
+       ملاحظة: الصندوق اللي في النسخة الحالية اسمه empSearchBoxFullScreen ومكانش عليه أي مستمع،
+       فبنوصّل نفس البحث المؤجل عليه كمان بدل ما يفضل ميت. */
+    const __empSearchFull = document.getElementById('empSearchBoxFullScreen');
+    if (__empSearchFull && !__empSearchFull.dataset.aqDebounced) {
+        __empSearchFull.dataset.aqDebounced = '1';
+        let __empFullTimer = null;
+        __empSearchFull.addEventListener('input', (e) => {
+            const __v = e.target.value;
+            if (__empFullTimer) clearTimeout(__empFullTimer);
+            __empFullTimer = setTimeout(() => {
+                __empFullTimer = null;
+                if (typeof window.renderUnifiedUserList === 'function') window.renderUnifiedUserList(__v);
+                /* نفس الصندوق بيفلتر قايمة الفرق اللي فوق كمان */
+                if (typeof window.renderTeamsManagementList === 'function') window.renderTeamsManagementList();
+            }, 300);
+        });
+    }
     const empSearchBox = document.getElementById('empSearchBox');
     if (empSearchBox) {
+        let __empSearchTimer = null;
         empSearchBox.addEventListener('input', (e) => {
-            if(typeof window.renderUnifiedUserList === 'function') window.renderUnifiedUserList(e.target.value);
+            const __empSearchVal = e.target.value;
+            if (__empSearchTimer) clearTimeout(__empSearchTimer);
+            __empSearchTimer = setTimeout(() => {
+                __empSearchTimer = null;
+                if(typeof window.renderUnifiedUserList === 'function') window.renderUnifiedUserList(__empSearchVal);
+            }, 300);
         });
     }
 });

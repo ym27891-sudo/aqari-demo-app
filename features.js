@@ -1,5 +1,6 @@
     import { db, auth } from './firebase-config.js';
-    import { collection, addDoc, updateDoc, doc, deleteDoc, setDoc, serverTimestamp, writeBatch, onSnapshot, getDoc, getDocs, query, where, runTransaction, Timestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+    import { collection, addDoc, updateDoc, doc, deleteDoc, setDoc, serverTimestamp, writeBatch, onSnapshot as __rawOnSnapshot, getDoc, getDocs, query, where, runTransaction, Timestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+const onSnapshot = (window.__aqariSnapWrap ? window.__aqariSnapWrap(__rawOnSnapshot, "features") : __rawOnSnapshot);
 
     /* اسم الموظف في سجلات النشاطات: الوثائق القديمة فيها القيمة الحرفية "undefined" أو
        "undefined (employee)"، وساعات فاضية. بنعرضها "مجهول" بدل الكلمة نفسها.
@@ -112,6 +113,7 @@
     };
 
    window.importExcel = (e) => {
+        if (typeof XLSX === 'undefined') { window.__aqLibNeeded('xlsx'); if (e && e.target) e.target.value = ''; return; }
         // 🛑 حماية الاستيراد: نفس صلاحية إضافة الوحدات
         if(window.currentUserRole !== 'admin' && !(window.myPermissions && window.myPermissions.canAddProp)) {
             e.target.value = '';
@@ -277,10 +279,10 @@
                 if (addedCount > 0) {
                     await Promise.all(chunks);
                     try {
-                        localStorage.removeItem('aqari_demo1e387::aqari_sold_booked_cache_v4');
-                        localStorage.removeItem('aqari_demo1e387::aqari_sold_booked_cache_ts_v4');
-                        localStorage.removeItem('aqari_demo1e387::aqari_sold_booked_cache_v5');
-                        localStorage.removeItem('aqari_demo1e387::aqari_sold_booked_cache_ts_v5');
+                        localStorage.removeItem('aqari_sold_booked_cache_v4');
+                        localStorage.removeItem('aqari_sold_booked_cache_ts_v4');
+                        localStorage.removeItem('aqari_sold_booked_cache_v5');
+                        localStorage.removeItem('aqari_sold_booked_cache_ts_v5');
                     } catch (_) {}
                     alert(`✅ تم استيراد (${addedCount}) وحدة بنجاح!`);
                     location.reload();
@@ -431,7 +433,12 @@
 
     window.addResale = async (e) => {
         e.preventDefault();
-        if(!window.myPermissions.canAddResale && currentUserRole !== 'admin') return alert('عفواً، ليس لديك صلاحية.');
+        var _canAddResale = !!(window.myPermissions && window.myPermissions.canAddResale);
+        if(!_canAddResale && window.currentUserRole !== 'admin') {
+            var _am = 'عفواً، إضافة وحدات الريسيل مش ضمن صلاحياتك.';
+            if (window.showToast) window.showToast(_am, 'error'); else alert(_am);
+            return;
+        }
         
         const code = document.getElementById('rc').value.trim();
         const area = document.getElementById('ra').value.trim();
@@ -455,6 +462,8 @@
     };
 
     window.changeResaleStatus = async (id, newStatus) => {
+        /* تحويل وحدة ريسيل لـ(تم البيع) بينشئ مستند في المخزون العام ويمسح مستند الريسيل،
+           فمش صلاحية تعديل عادية اللي تسمح بيه: محتاج صلاحية الريسيل المخصصة كمان. */
         var _p = window.myPermissions || {};
         var _canSellResale = window.currentUserRole === 'admin' || (!!_p.canEditProp && !!_p.canSellResale);
         if (!_canSellResale) {
@@ -1100,6 +1109,7 @@
         return window.__plainExportToExcel(tableId, fileName);
     };
     window.__plainExportToExcel = (tableId, fileName) => {
+        if (typeof XLSX === 'undefined') return window.__aqLibNeeded('xlsx');
         let table = document.getElementById(tableId);
         let clone = table.cloneNode(true);
         let ths = clone.querySelectorAll('th');
@@ -2153,16 +2163,19 @@
                 } else {
                     window.soldAndBookedCache.delete(propId);
                 }
-                localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
-                localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_ts_v5', String(Date.now()));
-                sessionStorage.removeItem('aqari_demo1e387::realstate_properties_cache_v1');
+                localStorage.setItem('aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
+                localStorage.setItem('aqari_sold_booked_cache_ts_v5', String(Date.now()));
+                sessionStorage.removeItem('realstate_properties_cache_v1');
             } catch (_) {}
             if (typeof window.updateDashboardPulse === 'function') window.updateDashboardPulse();
 
             if(document.getElementById('salePaymentsContainer')) document.getElementById('salePaymentsContainer').innerHTML = '';
             if(window.logSecretAudit) window.logSecretAudit('تسجيل بيعة 💰', `تم تسجيل بيعة للشقة ${d.code} بواسطة ${sName} وعمولة للشركة ${commSource}`);
             if(window.addLog) window.addLog(`تم بيع الوحدة ${d.code} (العميل: ${bName} - السيلز: ${sName})`);
-            alert(`✅ تم حفظ البيعة بنجاح!\n\n🏢 التيم: ${detectedTeamName}\n💰 عمولة السيلز: ${Math.round(finalSalesComm).toLocaleString()} ج\n👑 عمولة الليدر: ${Math.round(finalTLComm).toLocaleString()} ج`);
+            /* كانت alert: ديالوج مودال بيوقف الصفحة كلها لحد ما حد يدوس موافق، وده اللي كان
+               بيبان في سجل البطء كتجميد دقيقتين. نفس الكلام، بس توست مش بيمنع الصفحة. */
+            const _saleDoneMsg = `✅ تم حفظ البيعة بنجاح! — 🏢 التيم: ${detectedTeamName} — 💰 عمولة السيلز: ${Math.round(finalSalesComm).toLocaleString()} ج — 👑 عمولة الليدر: ${Math.round(finalTLComm).toLocaleString()} ج`;
+            if (typeof window.showToast === 'function') window.showToast(_saleDoneMsg, 'success'); else alert(_saleDoneMsg);
 
             ['statusDetailsModal', 'statusModal'].forEach(id => {
                 const el = document.getElementById(id);
@@ -2945,6 +2958,10 @@
     };
 
     window.generatePDFProposal = () => {
+        if (typeof html2pdf === 'undefined') {
+            if (window.hideLoader) window.hideLoader();
+            return window.__aqLibNeeded('html2pdf');
+        }
         const code = document.getElementById('m_code').innerText;
         const area = document.getElementById('m_area').innerText || '';
         const size = document.getElementById('m_size').value || '-';
@@ -3456,7 +3473,7 @@ window.triggerGlobalUpdate = async () => {
 // =========================================================================
 // 🕵️ محرك الرقابة الشاملة وحماية واسترجاع أنظمة السداد (Master Audit & Plans Shield)
 // =========================================================================
-const PLANS_LOCAL_BACKUP_KEY = 'aqari_demo1e387::aqari_payment_plans_backup_v2';
+const PLANS_LOCAL_BACKUP_KEY = 'aqari_payment_plans_backup_v2';
 window._auditLogsCache = [];
 window._lastAuditMsgTime = 0;
 window._lastAuditMsgText = '';
@@ -4162,7 +4179,7 @@ window.addEventListener('load', () => {
     window.__counterGet = () => {
         let m = 'av', t = 'both';
         try {
-            const s = JSON.parse(localStorage.getItem('aqari_demo1e387::aqari_counter_view_v1') || '{}');
+            const s = JSON.parse(localStorage.getItem('aqari_counter_view_v1') || '{}');
             if (['av', 'avhold', 'all'].includes(s.m)) m = s.m;
             if (['both', 'res', 'comm'].includes(s.t)) t = s.t;
         } catch (_) {}
@@ -4171,7 +4188,7 @@ window.addEventListener('load', () => {
     window.__counterSet = (m, t) => {
         const cur = window.__counterGet();
         const next = { m: m || cur.m, t: t || cur.t };
-        try { localStorage.setItem('aqari_demo1e387::aqari_counter_view_v1', JSON.stringify(next)); } catch (_) {}
+        try { localStorage.setItem('aqari_counter_view_v1', JSON.stringify(next)); } catch (_) {}
         if (typeof window.updateDashboardPulse === 'function') window.updateDashboardPulse();
     };
     window.__counterCompute = (m, t) => {
@@ -4279,25 +4296,70 @@ window.addEventListener('load', () => {
     /* لو قراءة التأكيد فشلت (جهاز مش واصل للسيرفر) الحالة ما تفضلش (…) للأبد:
        بنستقر على أرقام محفوظة مع علامة (≈) وعنوان بيقول إنها من آخر تحديث ناجح. */
     const PULSE_SETTLE_MS = 8000;
+    /* إعادة المحاولة بالوقت مش بالحدث: قناة فايربيز بتفشل والشبكة شغالة (navigator.onLine
+       بيفضل true)، فحدث online ما بيجيش في الحالة اللي بيحصل فيها الفشل فعلاً.
+       السقف ٣ محاولات في عمر الصفحة (الأولى محسوبة)، والتأخير ٢٠ ثم ٤٠ ثانية،
+       ومفيش محاولتين متزامنتين. */
+    const PULSE_MAX_TRIES = 3;
+    const PULSE_RETRY_DELAYS_MS = [20000, 40000];
+    window.__pulseRevalidateTries = window.__pulseRevalidateTries || 0;
+    window.__pulseRetryTimer = window.__pulseRetryTimer || null;
+    window.__pulseRevalidateInFlight = false;
+    const __pulseScheduleRetry = () => {
+        if (window.__pulseRevalidateTries >= PULSE_MAX_TRIES) return;
+        if (window.__pulseRetryTimer) return;
+        const delay = PULSE_RETRY_DELAYS_MS[Math.max(0, window.__pulseRevalidateTries - 1)] || 40000;
+        window.__pulseRetryTimer = setTimeout(() => {
+            window.__pulseRetryTimer = null;
+            if (window.__pulseRevalidateTries >= PULSE_MAX_TRIES) return;
+            if (window.__pulseRevalidateInFlight) return;
+            window.__pulseRevalidated = false;
+            window.__pulseRevalidateFailed = false;
+            try { window.updateDashboardPulse(); } catch (e) {}
+        }, delay);
+    };
     window.__pulseRevalidateOnce = () => {
+        /* الحارس ده أساسي: مسار النجاح بيمسح inFlight من غير ما يمس __pulseRevalidated،
+           وloadPropertiesFromCacheOrFirestore بترجع resolve حتى لو القراءة من الكاش —
+           فمن غيره إعادة الرسم بتستدعي المحاولة تاني فوراً وكل المحاولات بتحترق في أول لحظة. */
         if (window.__pulseRevalidated) return;
+        if (window.__pulseRevalidateInFlight) return;
+        if (window.__pulseRevalidateTries >= PULSE_MAX_TRIES) return;
         window.__pulseRevalidated = true;
+        window.__pulseRevalidateTries++;
+        window.__pulseRevalidateInFlight = true;
         const settle = () => {
+            window.__pulseRevalidateInFlight = false;
             if (window.__pulseRevalidateFailed) return;
             window.__pulseRevalidateFailed = true;
             try { window.updateDashboardPulse(); } catch (e) {}
+            __pulseScheduleRetry();
         };
         setTimeout(settle, PULSE_SETTLE_MS);
         setTimeout(() => {
             try {
                 if (typeof window.loadPropertiesFromCacheOrFirestore !== 'function') { settle(); return; }
                 window.loadPropertiesFromCacheOrFirestore(true).then(() => {
+                    window.__pulseRevalidateInFlight = false;
                     window.__pulseRevalidateFailed = false;
                     try { window.updateDashboardPulse(); } catch (e) {}
                 }).catch(settle);
             } catch (e) { settle(); }
         }, 0);
     };
+    /* رجوع الشخص للتاب: محاولة واحدة إضافية داخل نفس السقف، ومن غير تداخل. */
+    try {
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState !== 'visible') return;
+            if (!window.__pulseRevalidateFailed) return;
+            if (window.__pulseRevalidateTries >= PULSE_MAX_TRIES) return;
+            /* لو فيه مؤقت مستني، بنلغيه ونستهلك المحاولة هنا بدل ما المؤقت يضيع سدى. */
+            if (window.__pulseRetryTimer) { try { clearTimeout(window.__pulseRetryTimer); } catch (e) {} window.__pulseRetryTimer = null; }
+            window.__pulseRevalidated = false;
+            window.__pulseRevalidateFailed = false;
+            try { window.updateDashboardPulse(); } catch (e) {}
+        });
+    } catch (e) {}
 
     window.updateDashboardPulse = () => {
         const topHeader = document.getElementById('premiumDashboardHeader');
@@ -4474,8 +4536,8 @@ window.addEventListener('load', () => {
         window.soldAndBookedCache = new Map();
     }
 
-    const SOLD_CACHE_KEY = 'aqari_demo1e387::aqari_sold_booked_cache_v5';
-    const SOLD_CACHE_TIME_KEY = 'aqari_demo1e387::aqari_sold_booked_cache_ts_v5';
+    const SOLD_CACHE_KEY = 'aqari_sold_booked_cache_v5';
+    const SOLD_CACHE_TIME_KEY = 'aqari_sold_booked_cache_ts_v5';
     const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 ساعات كاملة بدون إعادة قراءة من الفايربيز!
 
     const loadSoldCacheFromLocal = () => {
@@ -4534,6 +4596,8 @@ window.addEventListener('load', () => {
         try {
             const q = query(collection(db, 'properties'), where('status', 'in', ['تم البيع', 'تم الحجز']));
             const snap = await getDocs(q);
+            const __t1 = performance.now();
+            try { window.__soldFetchAt = Date.now(); } catch (e) {}
             window.soldAndBookedCache.clear();
             snap.forEach(d => {
                 const data = d.data();
@@ -4554,6 +4618,18 @@ window.addEventListener('load', () => {
             if (typeof window.renderTable === 'function') window.renderTable();
             if (typeof window.updateDashboardPulse === 'function') window.updateDashboardPulse();
             if (typeof window.updateReportData === 'function') window.updateReportData();
+            /* النص اللي بعد القراءة كان مش مقاس: الغلاف بيرجع عند الـawait فالجزء التقيل
+               (دمج الكاش + إعادة رسم الجدول واللوحة والتقرير) كان بيحصل من غير أي أثر في السجل. */
+            try {
+                const __d = performance.now() - __t1;
+                if (__d >= 50 && window.__aqariLog) {
+                    window.__aqariLog('SLOW_CALL', {
+                        step: 'syncSoldAndBookedOnce_after_' + Math.round(__d),
+                        msg: 'بطء: نص syncSoldAndBookedOnce بعد القراءة خد ' + Math.round(__d) + ' مللي ثانية (' + (window.soldAndBookedCache ? window.soldAndBookedCache.size : 0) + ' وحدة)',
+                        elapsed: __d
+                    });
+                }
+            } catch (e) {}
         } catch (err) {
             console.warn('syncSoldAndBookedOnce failed:', err);
         } finally {
@@ -4962,8 +5038,13 @@ window.addEventListener('load', () => {
         if (!targetRole || !targetRole.id) { if (window.showToast) window.showToast('تعذر إيجاد الرتبة، لم يتم أي تغيير', 'error'); return; }
         const nextState = !(targetRole.perms && targetRole.perms.canToggleHotDeal);
         try {
-            await updateDoc(doc(db, 'roles', targetRole.id), { 'perms.canToggleHotDeal': nextState });
-            targetRole.perms = { ...(targetRole.perms || {}), canToggleHotDeal: nextState };
+            /* نفس الـ batch: ملف الرتبة ومرآة الصلاحيات، عشان المرآة ما تختلفش عن الرتبة */
+            const _hdPerms = { ...(targetRole.perms || {}), canToggleHotDeal: nextState };
+            const _hdBatch = writeBatch(db);
+            _hdBatch.update(doc(db, 'roles', targetRole.id), { 'perms.canToggleHotDeal': nextState });
+            if (typeof window.__roleMirrorWrite === 'function') window.__roleMirrorWrite(_hdBatch, targetRole.name, _hdPerms, null);
+            await _hdBatch.commit();
+            targetRole.perms = _hdPerms;
             window.hotDealAllowedRolesMap[roleName] = nextState;
             if (window.showToast) window.showToast(`تم ${nextState ? 'تفعيل' : 'إيقاف'} صلاحية لقطة اليوم لرتبة: ${roleName}`, 'success');
             injectHotDealButtonsInRolesList();
@@ -5098,58 +5179,233 @@ window.addEventListener('load', () => {
     };
 
     // تصفير عداد الإشعارات وحفظ آخر إشعار تمت رؤيته عند فتح الجرس
-    window.toggleNotif = (event) => {
-        if (event) event.stopPropagation();
-        const p = document.getElementById('notifPanel');
-        const badge = document.getElementById('notifBadge');
-        if (p) {
-            if (p.classList.contains('hidden')) {
-                p.classList.remove('hidden');
-                // حفظ أول إشعار كـ "تمت قراءته" وتصفير العداد فوراً
-                const topMsg = (window.smartNotificationsStore && window.smartNotificationsStore[0]) ? window.smartNotificationsStore[0].message : '';
-                if (topMsg) localStorage.setItem('aqari_demo1e387::aqari_last_seen_notif_msg', topMsg);
-                window._trueUnreadNotifCount = 0;
-                if (badge) {
-                    badge.innerText = '0';
-                    badge.classList.add('hidden');
-                }
-            } else {
-                p.classList.add('hidden');
-            }
+    // ── إشعارات: قائمة مسطحة، قراءة تلقائية عند الفتح، واختفاء المقروء ─────────
+    // مؤشر القراءة لكل مستخدم على حدة (uid) عشان الجهاز المشترك ماينقلش قراءة حساب لحساب تاني
+    const NOTIF_READ_LS_KEY_BASE = 'aqari_notif_read_at';
+    const notifCurrentUid = () => {
+        try { return (auth && auth.currentUser && auth.currentUser.uid) ? String(auth.currentUser.uid) : ''; } catch (_) { return ''; }
+    };
+    const notifReadLsKey = (uid) => uid ? (NOTIF_READ_LS_KEY_BASE + ':' + uid) : NOTIF_READ_LS_KEY_BASE;
+    window.__notifReadAt = 0;
+    window.__notifReadUid = '';
+    window.__notifReadLocalAbsent = true;
+
+    // تحميل قيمة الجهاز للحساب الحالي. مفيش قيمة محلية للحساب ده = بنعتبرها غايبة وناخد قيمة السحابة زي ما هي.
+    const loadNotifReadAtForUid = (uid) => {
+        if (!uid) return false;
+        if (window.__notifReadUid === uid) return false;
+        let raw = null;
+        try { raw = localStorage.getItem(notifReadLsKey(uid)); } catch (_) { raw = null; }
+        window.__notifReadAt = (raw === null) ? 0 : (Number(raw) || 0);
+        window.__notifReadLocalAbsent = (raw === null);
+        window.__notifReadUid = uid;
+        return true;
+    };
+
+    // القيمة السحابية بتيجي من مستند users/{uid} اللي auth.js مشترك فيه أصلاً — من غير قراءات إضافية
+    window.__onNotifCloudRead = (cloudAt, uid) => {
+        const u = uid ? String(uid) : notifCurrentUid();
+        if (!u) return;
+        let changed = loadNotifReadAtForUid(u);
+        const at = Number(cloudAt) || 0;
+        if (window.__notifReadLocalAbsent) {
+            if (at !== Number(window.__notifReadAt || 0)) { window.__notifReadAt = at; changed = true; }
+            window.__notifReadLocalAbsent = false;
+            try { localStorage.setItem(notifReadLsKey(u), String(at)); } catch (_) {}
+        } else if (at > Number(window.__notifReadAt || 0)) {
+            window.__notifReadAt = at;
+            try { localStorage.setItem(notifReadLsKey(u), String(at)); } catch (_) {}
+            changed = true;
         }
+        if (changed) { try { parseLegacyNotifList(); } catch (_) {} }
     };
 
     window.currentSmartNotifFilter = 'all';
     window.smartNotificationsStore = [];
     window._trueUnreadNotifCount = 0;
 
-    // فرض الرقم الحقيقي على عداد الجرس (#notifBadge) ومنع الرقم الوهمي التراكمي (75) الخاص بـ auth.js
+    const notifPanelOpen = () => {
+        const p = document.getElementById('notifPanel');
+        return !!(p && !p.classList.contains('hidden'));
+    };
+
     const enforceTrueNotifBadge = () => {
         const badge = document.getElementById('notifBadge');
-        const panel = document.getElementById('notifPanel');
         if (!badge) return;
-
-        // إذا كانت قائمة الإشعارات مفتوحة حالياً أو لا توجد إشعارات جديدة، نخفي العداد تماماً
-        if ((panel && !panel.classList.contains('hidden')) || window._trueUnreadNotifCount <= 0) {
+        if (notifPanelOpen() || window._trueUnreadNotifCount <= 0) {
             if (!badge.classList.contains('hidden')) badge.classList.add('hidden');
             if (badge.innerText !== '0') badge.innerText = '0';
         } else {
-            const cleanCount = String(Math.min(window._trueUnreadNotifFilterCount || window._trueUnreadNotifCount, 10));
+            const cleanCount = String(Math.min(window._trueUnreadNotifCount, 10));
             if (badge.innerText !== cleanCount) badge.innerText = cleanCount;
             badge.classList.remove('hidden');
         }
     };
 
+    // لون النقطة حسب نوع الحركة
+    const notifDotClass = (msg = '') => {
+        const s = String(msg);
+        if (s.includes('لقطة')) return 'bg-amber-500';
+        if (s.includes('إلغاء') || s.includes('حذف') || s.includes('سلة المهملات') || s.includes('طرد')) return 'bg-rose-500';
+        if (s.includes('بيع') || s.includes('حجز') || s.includes('نشر')) return 'bg-emerald-500';
+        if (s.includes('سداد') || s.includes('نظام') || s.includes('قسط') || s.includes('سعر') || s.includes('أسعار')) return 'bg-amber-500';
+        return 'bg-blue-600';
+    };
+
+    // سطور الرتب/الصلاحيات: مش بتظهر لغير الأدمن خالص
+    const isRoleLine = (msg = '') => /رتبة|ترقية|صلاحي|الرتب/.test(String(msg));
+
+    // أسماء العميل والسيلز وسبب الإلغاء: بتتشال لغير الأدمن، والحركة نفسها بتفضل
+    const stripPrivateParts = (msg = '') => {
+        let s = String(msg);
+        // (العميل: فلان - السيلز: فلان) أو أي قوس فيه اسم عميل/سيلز
+        s = s.replace(/\([^()]*(?:العميل|السيلز|الرسيل)\s*:[^()]*\)/g, ' ');
+        // صيغة الفواصل: · العميل: ... · السيلز: ... · السبب: ...
+        s = s.split(' · ').filter(part => !/^\s*(العميل|السيلز|الرسيل|السبب)\s*:/.test(part)).join(' · ');
+        // آخر الجملة: . السبب: ...
+        s = s.replace(/[.،]\s*السبب\s*:.*$/, '');
+        return s.replace(/\s{2,}/g, ' ').trim();
+    };
+
+    // أول فاصل (نقطتين أو ·) بره الأقواس: اللي قبله عنوان الحركة الغامق واللي بعده باقي التفاصيل
+    const splitNotifHead = (msg = '') => {
+        const s = String(msg);
+        let depth = 0;
+        for (let i = 0; i < s.length; i++) {
+            const ch = s[i];
+            if (ch === '(' || ch === '（') depth++;
+            else if (ch === ')' || ch === '）') depth = Math.max(0, depth - 1);
+            else if (depth === 0 && (ch === ':' || ch === '·')) {
+                if (i === 0) continue;
+                return { head: s.slice(0, i).trim(), rest: s.slice(i).trim() };
+            }
+        }
+        return { head: s, rest: '' };
+    };
+
+    const notifVisibleForMe = (item) => {
+        const msg = String((item && item.message) || '');
+        if (window.currentUserRole !== 'admin' && isRoleLine(msg)) return false;
+        return true;
+    };
+
+    const notifIsUnread = (item) => {
+        const readAt = Number(window.__notifReadAt || 0);
+        if (!readAt) return true;
+        if (!item || !item.ms) return true;
+        return Number(item.ms) > readAt;
+    };
+
+    const notifDisplayText = (msg) => (window.currentUserRole === 'admin') ? String(msg) : stripPrivateParts(msg);
+
+    window.renderSmartNotifications = () => {
+        const container = document.getElementById('smartNotifList');
+        if (!container) return;
+
+        // طول ما البانل مفتوح بنعرض نفس السطور اللي اتفتحت (مش بنحسب غيرها من جديد)
+        const openItems = Array.isArray(window.__notifOpenItems) ? window.__notifOpenItems : null;
+        const rows = (openItems || (window.smartNotificationsStore || [])
+            .filter(notifVisibleForMe)
+            .filter(notifIsUnread))
+            .filter(notifVisibleForMe);
+
+        const countEl = document.getElementById('notifCountText');
+        if (countEl) countEl.innerText = (openItems || rows.length === 0) ? 'مفيش جديد' : `${rows.length} حركة`;
+
+        if (rows.length === 0) {
+            container.innerHTML = `<div class="px-4 py-6 text-center text-slate-400 text-[11px] font-bold">مفيش إشعارات جديدة ✨</div>`;
+            return;
+        }
+
+        const esc = (v) => window.escapeHtml ? window.escapeHtml(v) : String(v);
+        container.innerHTML = rows.map(n => {
+            const msg = notifDisplayText(n.message || '');
+            const split = splitNotifHead(msg);
+            const head = split.head;
+            const rest = split.rest ? (split.rest.charAt(0) === '·' ? ' ' + split.rest : split.rest) : '';
+            return `<div class="aq-notif-row" onclick="window.jumpToNotifUnit(${esc(JSON.stringify(String(n.message || '')))})">
+                <span class="aq-notif-dot ${notifDotClass(n.message || '')}"></span>
+                <span class="aq-notif-text"><b>${esc(head)}</b>${esc(rest)}</span>
+                <span class="aq-notif-time eng-num">${esc(n.timeText || '')}</span>
+            </div>`;
+        }).join('');
+    };
+
+    window.toggleNotif = (event) => {
+        if (event) event.stopPropagation();
+        const p = document.getElementById('notifPanel');
+        if (!p) return;
+        if (p.classList.contains('hidden')) {
+            window.__notifOpenItems = (window.smartNotificationsStore || [])
+                .filter(notifVisibleForMe)
+                .filter(notifIsUnread);
+            window.renderSmartNotifications();
+            p.classList.remove('hidden');
+            window.markNotifsSeen();
+        } else {
+            p.classList.add('hidden');
+            window.__notifOpenItems = null;
+        }
+    };
+
+    // تعليم كل اللي ظاهر كمقروء: العداد بينزل لوحده، والقراءة بتتحفظ على الحساب
+    window.markNotifsSeen = async () => {
+        const uid = notifCurrentUid();
+        if (uid) loadNotifReadAtForUid(uid);
+        // المؤشر = أكبر وقت بين الإشعارات اللي اتشافت (مش ساعة الجهاز)
+        const visible = (Array.isArray(window.smartNotificationsStore) ? window.smartNotificationsStore : []).filter(notifVisibleForMe);
+        let maxMs = 0;
+        visible.forEach((it) => { const ms = Number(it && it.ms) || 0; if (ms > maxMs) maxMs = ms; });
+        const now = maxMs || Date.now();
+        window.__notifReadAt = now;
+        if (uid) { try { localStorage.setItem(notifReadLsKey(uid), String(now)); } catch (_) {} }
+        window.__notifReadLocalAbsent = false;
+        window._trueUnreadNotifCount = 0;
+        enforceTrueNotifBadge();
+        // العداد يتغير في نفس الفتحة، والسطور اللي اتفتحت تفضل ظاهرة
+        const countEl = document.getElementById('notifCountText');
+        if (countEl) countEl.textContent = 'مفيش جديد';
+        if (!uid) return;
+        try {
+            await setDoc(doc(db, 'users', uid), { notifReadAt: now }, { merge: true });
+        } catch (e) {
+            try {
+                if (typeof window.__aqariLog === 'function') window.__aqariLog('NOTIF_READAT_WRITE_FAILED', { step: 'notifications', uid: uid, msg: String((e && e.message) || e || ''), code: String((e && e.code) || '') });
+            } catch (_) {}
+        }
+    };
+
+    // مفيش getDoc هنا: auth.js بيبعت قيمة notifReadAt من نفس onSnapshot بتاع users/{uid}.
+    // دي مجرد محاولة تطبيق القيمة لو الـ snapshot وصل قبل تحميل features.js.
+    const applyNotifCloudReadAtIfReady = () => {
+        if (typeof window.__notifCloudReadAt === 'undefined') return;
+        window.__onNotifCloudRead(window.__notifCloudReadAt, window.__notifCloudReadAtUid || notifCurrentUid());
+    };
+    setTimeout(applyNotifCloudReadAtIfReady, 2500);
+    window.addEventListener('load', () => setTimeout(applyNotifCloudReadAtIfReady, 3000));
+
+    // قفل البانل بأي كليك/لمسة برّه
+    document.addEventListener('click', (ev) => {
+        const p = document.getElementById('notifPanel');
+        if (!p || p.classList.contains('hidden')) return;
+        const bell = document.getElementById('notifBellBtn');
+        const t = ev.target;
+        if (p.contains(t) || (bell && bell.contains(t))) return;
+        p.classList.add('hidden');
+        window.__notifOpenItems = null;
+    }, true);
+
     const classifyNotification = (msg = '') => {
         const s = String(msg);
-        if (s.includes('تم بيع')) return { cat: 'deals', icon: '💰', badge: 'عملية بيع', badgeCls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border-emerald-300', cardCls: 'bg-white dark:bg-slate-800 border-r-4 border-r-emerald-500 border-slate-200 dark:border-slate-700' };
-        if (s.includes('حجز') && !s.includes('إلغاء')) return { cat: 'deals', icon: '⏳', badge: 'حجز وحدة', badgeCls: 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border-amber-300', cardCls: 'bg-white dark:bg-slate-800 border-r-4 border-r-amber-500 border-slate-200 dark:border-slate-700' };
-        if (s.includes('لقطة')) return { cat: 'admin', icon: '⭐', badge: 'لقطة اليوم', badgeCls: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/80 dark:text-indigo-300 border-indigo-300', cardCls: 'bg-white dark:bg-slate-800 border-r-4 border-r-indigo-500 border-slate-200 dark:border-slate-700' };
-        if (s.includes('إلغاء') || s.includes('سلة المهملات') || s.includes('حذف')) return { cat: 'cancel', icon: '🔄', badge: 'إلغاء / استرجاع', badgeCls: 'bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border-rose-300', cardCls: 'bg-white dark:bg-slate-800 border-r-4 border-r-rose-500 border-slate-200 dark:border-slate-700' };
-        return { cat: 'admin', icon: '⚙️', badge: 'تحديث نظام', badgeCls: 'bg-blue-100 text-blue-800 dark:bg-blue-950/80 dark:text-blue-300 border-blue-300', cardCls: 'bg-white dark:bg-slate-800 border-r-4 border-r-blue-500 border-slate-200 dark:border-slate-700' };
+        if (s.includes('تم بيع') || s.includes('بيع')) return { cat: 'deals', dot: 'bg-emerald-500' };
+        if (s.includes('حجز') && !s.includes('إلغاء')) return { cat: 'deals', dot: 'bg-emerald-500' };
+        if (s.includes('لقطة')) return { cat: 'admin', dot: 'bg-amber-500' };
+        if (s.includes('إلغاء') || s.includes('سلة المهملات') || s.includes('حذف')) return { cat: 'cancel', dot: 'bg-rose-500' };
+        return { cat: 'admin', dot: 'bg-blue-600' };
     };
 
     window.jumpToNotifUnit = (msg = '') => {
+        window.__notifOpenItems = null;
         const match = String(msg).match(/([0-9]+\([^\)]+\)[A-Za-z0-9]+|[A-Za-z][0-9]{2,5}|[0-9]{2,4}_[A-Za-z0-9]+)/);
         if (match && match[1]) {
             const searchBox = document.getElementById('searchBox');
@@ -5165,107 +5421,99 @@ window.addEventListener('load', () => {
 
     window.setSmartNotifFilter = (cat) => {
         window.currentSmartNotifFilter = cat || 'all';
-        ['all', 'deals', 'cancel', 'admin'].forEach(k => {
-            const btn = document.getElementById('notifTab_' + k);
-            if (btn) {
-                btn.className = (k === window.currentSmartNotifFilter)
-                    ? 'notif-filter-chip px-2.5 py-1 rounded-lg bg-slate-800 text-white dark:bg-blue-600 transition whitespace-nowrap'
-                    : 'notif-filter-chip px-2.5 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 transition whitespace-nowrap';
-            }
-        });
         window.renderSmartNotifications();
     };
 
     const parseLegacyNotifList = () => {
-        const rawList = document.getElementById('notifList');
-        if (!rawList) return;
-        const parsed = [];
-        Array.from(rawList.children).forEach(el => {
-            const textLines = String(el.innerText || '').split('\n').map(s => s.trim()).filter(Boolean);
-            if (textLines.length > 0) {
-                const msg = textLines[0].replace(/^[🗑️📌🔔⚠️✅💰⏳🔄]+\s*/, '').trim();
-                const timeStr = textLines.length > 1 ? textLines[textLines.length - 1] : '';
-                if (msg) parsed.push({ message: msg, timeText: timeStr });
-            }
-        });
-
-        // عرض أحدث 10 إشعارات فقط
-        const top10 = parsed.slice(0, 10);
-        if (top10.length > 0) {
-            const firstMsg = top10[0].message || '';
-            const lastSeenMsg = localStorage.getItem('aqari_demo1e387::aqari_last_seen_notif_msg') || '';
-
-            if (!lastSeenMsg) {
-                // أول مرة يفتح المتصفح: نسجل الإشعار الحالي كمقروء حتى لا يظهر عداد وهمي قديم
-                localStorage.setItem('aqari_demo1e387::aqari_last_seen_notif_msg', firstMsg);
-                window._trueUnreadNotifCount = 0;
-            } else {
-                const seenIdx = top10.findIndex(item => item.message === lastSeenMsg);
-                window._trueUnreadNotifCount = (seenIdx === -1) ? top10.length : seenIdx;
-            }
-
-            if (window._lastTopNotifMsg && window._lastTopNotifMsg !== firstMsg) {
-                if (firstMsg.includes('بيع') || firstMsg.includes('حجز') || firstMsg.includes('إلغاء')) {
-                    window.syncSoldAndBookedOnce(true);
+        const __nrUid = notifCurrentUid();
+        if (__nrUid) loadNotifReadAtForUid(__nrUid);
+        let parsed = [];
+        if (Array.isArray(window.__notifRaw) && window.__notifRaw.length) {
+            parsed = window.__notifRaw.map(r => ({ id: r.id, message: r.msg, timeText: r.timeStr, ms: r.ms }));
+        } else {
+            const rawList = document.getElementById('notifList');
+            if (!rawList) return;
+            Array.from(rawList.children).forEach(el => {
+                const textLines = String(el.innerText || '').split('\n').map(s => s.trim()).filter(Boolean);
+                if (textLines.length > 0) {
+                    const msg = textLines[0].replace(/^[🗑️📌🔔⚠️✅💰⏳🔄✨]+\s*/, '').trim();
+                    const timeStr = textLines.length > 1 ? textLines[textLines.length - 1] : '';
+                    if (msg) parsed.push({ message: msg, timeText: timeStr, ms: 0 });
                 }
-            }
-            window._lastTopNotifMsg = firstMsg;
-            window.smartNotificationsStore = top10;
-            window.renderSmartNotifications();
-            enforceTrueNotifBadge();
+            });
         }
-    };
 
-    window.renderSmartNotifications = () => {
-        const container = document.getElementById('smartNotifList');
-        if (!container) return;
+        // العنصر النائب اللي auth.js بيكتبه لما مفيش إشعارات مش إشعار حقيقي
+        parsed = parsed.filter(it => it && it.message && !String(it.message).includes('لا توجد إشعارات'));
 
-        const deduped = [];
-        (window.smartNotificationsStore || []).forEach(n => {
-            const prev = deduped[deduped.length - 1];
-            if (prev && prev.message === n.message) prev.repeatCount = (prev.repeatCount || 1) + 1;
-            else deduped.push({ ...n, repeatCount: 1 });
-        });
-
-        const filtered = deduped.filter(n => {
-            const info = classifyNotification(n.message);
-            return window.currentSmartNotifFilter === 'all' || info.cat === window.currentSmartNotifFilter;
-        });
-
-        if (filtered.length === 0) {
-            container.innerHTML = `<div class="p-6 text-center text-slate-400 text-xs font-bold">لا توجد إشعارات في هذا القسم حالياً ✨</div>`;
+        if (parsed.length === 0) {
+            window.smartNotificationsStore = [];
+            window._trueUnreadNotifCount = 0;
+            try { window.renderSmartNotifications(); } catch (_) {}
+            try { enforceTrueNotifBadge(); } catch (_) {}
             return;
         }
 
-        container.innerHTML = filtered.slice(0, 10).map(n => {
-            const info = classifyNotification(n.message);
-            const safeMsg = window.escapeHtml ? window.escapeHtml(n.message || '') : (n.message || '');
-            const repeatBadge = n.repeatCount > 1 ? `<span class="px-1.5 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[9px] font-black eng-num">×${n.repeatCount}</span>` : '';
+        const firstMsg = parsed[0].message || '';
+        if (window._lastTopNotifMsg && firstMsg && window._lastTopNotifMsg !== firstMsg) {
+            if (firstMsg.includes('بيع') || firstMsg.includes('حجز') || firstMsg.includes('إلغاء')) {
+                /* الإشعار بيسجّل طلب تحديث، والتحديث نفسه بيمشي على مسطرة الزمن تحت.
+                   إشعار جوه النافذة ما بيضيعش: بيفضل معلّم لحد أول نافذة مسموحة. */
+                window.__soldRefreshPending = true;
+            }
+        }
+        window._lastTopNotifMsg = firstMsg;
+        scheduleSoldRefreshFromNotif();
 
-            return `
-                <div onclick="window.jumpToNotifUnit(${window.escapeHtml(JSON.stringify(String((n.message || '') ?? "")))})" class="p-2.5 rounded-xl border ${info.cardCls} shadow-sm hover:shadow-md transition cursor-pointer text-right">
-                    <div class="flex items-center justify-between gap-2 mb-1">
-                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black border ${info.badgeCls}">
-                            <span>${info.icon}</span>
-                            <span>${info.badge}</span>
-                        </span>
-                        <div class="flex items-center gap-1.5">
-                            ${repeatBadge}
-                            <span class="text-[10px] text-slate-400 font-bold eng-num">${n.timeText || 'حديث'}</span>
-                        </div>
-                    </div>
-                    <p class="text-[12px] font-extrabold text-slate-800 dark:text-slate-100 leading-snug">${safeMsg}</p>
-                </div>
-            `;
-        }).join('');
+        window.smartNotificationsStore = parsed;
+        window._trueUnreadNotifCount = parsed.filter(notifVisibleForMe).filter(notifIsUnread).length;
+        window.renderSmartNotifications();
+        enforceTrueNotifBadge();
     };
 
+    /* تحديث المباع/المحجوز اللي بيجي من الإشعارات: طلب واحد كل 10 ثواني على الأكثر.
+       ولو قراءة نفس البيانات خلصت داخل النافذة، منعملش قراءة سيرفر تانية — بنرسم اللي
+       في الذاكرة. السبب: كل إشعار بيعة كان بيعمل استعلام سيرفر + رسمة كاملة في كل تاب
+       مفتوح، فتلات تابات = ثلاث استعلامات وثلاث رسمات على كل إشعار. */
+    const SOLD_REFRESH_MIN_GAP_MS = 10000;
+    let soldRefreshTimer = null, soldRefreshLast = 0;
+    function scheduleSoldRefreshFromNotif() {
+        if (!window.__soldRefreshPending) return;
+        if (soldRefreshTimer) return;
+        const wait = Math.max(0, SOLD_REFRESH_MIN_GAP_MS - (Date.now() - soldRefreshLast));
+        soldRefreshTimer = setTimeout(function () {
+            soldRefreshTimer = null;
+            if (!window.__soldRefreshPending) return;
+            /* قراءة شغالة بالفعل: الطلب بيفضل معلّم ونأجّله نافذة كاملة بدل ما يتحسب
+               على قراءة شغالة وممكن تكون بدأت قبل التحديث اللي جاب الطلب ده. */
+            if (window._fetchingSoldOnce) {
+                soldRefreshLast = Date.now();
+                scheduleSoldRefreshFromNotif();
+                return;
+            }
+            window.__soldRefreshPending = false;
+            soldRefreshLast = Date.now();
+            try {
+                const fetchedAt = Number(window.__soldFetchAt || 0);
+                if (fetchedAt && (Date.now() - fetchedAt) < SOLD_REFRESH_MIN_GAP_MS) {
+                    if (typeof window.renderTable === 'function') window.renderTable();
+                    if (typeof window.updateDashboardPulse === 'function') window.updateDashboardPulse();
+                    return;
+                }
+                window.syncSoldAndBookedOnce(true);
+            } catch (e) {}
+        }, wait);
+    }
+
     const setupNotifObservers = () => {
+        /* مفيش MutationObserver على #notifList. القايمة بتتكتب من auth.js، فالتحليل بقى
+           بيتنادى من مكان الكتابة نفسه (window.__aqariParseNotifList). الملاحظة القديمة كانت
+           بتعمل سلسلة: كتابة innerHTML ← ملاحظة ← تحليل ← قراءة سيرفر + إعادة رسم، على كل
+           لقطة إشعارات، في كل تاب مفتوح. */
+        window.__aqariParseNotifList = parseLegacyNotifList;
         const rawList = document.getElementById('notifList');
-        if (rawList && !rawList._obsAttached) {
-            rawList._obsAttached = true;
-            const obs = new MutationObserver(parseLegacyNotifList);
-            obs.observe(rawList, { childList: true, subtree: true });
+        if (rawList && !rawList._parsedOnce) {
+            rawList._parsedOnce = true;
             setTimeout(parseLegacyNotifList, 800);
         }
         const badge = document.getElementById('notifBadge');
@@ -5359,6 +5607,7 @@ window.addEventListener('load', () => {
     };
 
     window.handleResaleStatusTrigger = async (resaleId, newStatus, code) => {
+        /* نفس السبب: تغيير حالة ريسيل مش صلاحية تعديل عادية */
         const _mp = window.myPermissions || {};
         const canSell = window.currentUserRole === 'admin' || (!!_mp.canSellResale && (!!_mp.canChangeStatus || !!_mp.canEditProp));
         if (!canSell) {
@@ -5542,6 +5791,7 @@ window.addEventListener('load', () => {
         }
 
         const canSeeOwner = window.currentUserRole === 'admin' || window.myPermissions?.canAddResale || window.myPermissions?.canEditProp;
+        /* القائمة ما تظهرش لو صاحبها مش قادر يغيّر الحالة فعلاً */
         const canChangeStatus = window.currentUserRole === 'admin' || (!!window.myPermissions?.canSellResale && (!!window.myPermissions?.canChangeStatus || !!window.myPermissions?.canEditProp));
         // 🔒 إخفاء اسم السيلز البائع واسم المشتري في الريسيل عن السيلز العاديين (يظهر فقط للمدير أو من يملك صلاحية رؤية تقارير المبيعات)
         const canSeeDealNames = window.currentUserRole === 'admin' || !!(window.myPermissions && window.myPermissions.canViewSalesReports);
@@ -5864,8 +6114,8 @@ window.addEventListener('load', () => {
                     if (window.soldAndBookedCache instanceof Map) {
                         window.soldAndBookedCache.delete(targetId);
                         try {
-                            localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
-                            localStorage.setItem('aqari_demo1e387::aqari_sold_booked_cache_ts_v5', String(Date.now()));
+                            localStorage.setItem('aqari_sold_booked_cache_v5', JSON.stringify(Array.from(window.soldAndBookedCache.values())));
+                            localStorage.setItem('aqari_sold_booked_cache_ts_v5', String(Date.now()));
                         } catch (_) {}
                     }
 
@@ -5960,7 +6210,7 @@ window.addEventListener('load', () => {
 // 📊 نظام رفع شيت إكسيل المبيعات والبيعات القديمة الذكي (دمج بدون تكرار + تقفيل الإنفنتوري + حساب العمولات والتواريخ)
 // =========================================================
 window.downloadSalesExcelTemplate = () => {
-    if (typeof XLSX === 'undefined') return alert('مكتبة الإكسيل غير محملة حالياً.');
+    if (typeof XLSX === 'undefined') return window.__aqLibNeeded('xlsx');
     const headers = [
         ['العمارة', 'كود الوحدة', 'اسم السيلز', 'السيلز المشترك (اختياري)', 'اسم العميل', 'موبايل العميل', 'السعر الإجمالي', 'المقدم المدفوع', 'تاريخ البيع', 'مصدر البيعة (شركة / دايركت / بروكر / تارجت فقط / مجلس إدارة)', 'اسم البروكر (إن وجد)', 'عمولة السيلز (اتركها فارغة للحساب التلقائي)', 'الحالة (تم البيع / تم الحجز)', 'المساحة', 'الدور', 'اسم الحملة الإعلانية / الكامبين (اختياري - بيعات الشركة فقط)']
     ];
@@ -5975,6 +6225,7 @@ window.downloadSalesExcelTemplate = () => {
 };
 
 window.importSalesExcelSmart = async (e) => {
+    if (typeof XLSX === 'undefined') { window.__aqLibNeeded('xlsx'); if (e && e.target) e.target.value = ''; return; }
     if (window.currentUserRole !== 'admin' && !(window.myPermissions && (window.myPermissions.canAddProp || window.myPermissions.canEditProp))) {
         return alert('عفواً، هذه الصلاحية لمدير النظام فقط.');
     }
@@ -6611,7 +6862,7 @@ window.importSalesExcelSmart = async (e) => {
             try {
                 for (let i = localStorage.length - 1; i >= 0; i--) {
                     const k = localStorage.key(i);
-                    if (k && (k.startsWith('aqari_demo1e387::aqari_fcache_v3_') || k.startsWith('aqari_demo1e387::aqari_sold_booked_cache_'))) {
+                    if (k && (k.startsWith('aqari_fcache_v3_') || k.startsWith('aqari_sold_booked_cache_'))) {
                         localStorage.removeItem(k);
                     }
                 }
@@ -6811,7 +7062,7 @@ window.undoImportRun = async (importId) => {
         try {
             for (let i = localStorage.length - 1; i >= 0; i--) {
                 const k = localStorage.key(i);
-                if (k && (k.startsWith('aqari_demo1e387::aqari_fcache_v3_') || k.startsWith('aqari_demo1e387::aqari_sold_booked_cache_'))) localStorage.removeItem(k);
+                if (k && (k.startsWith('aqari_fcache_v3_') || k.startsWith('aqari_sold_booked_cache_'))) localStorage.removeItem(k);
             }
         } catch (err2) {}
 
@@ -7149,7 +7400,7 @@ window.executeBulkPriceUpdate = async () => {
             doneCount += chunkDone;
             skippedCount += chunkSkipped;
         }
-        try { sessionStorage.removeItem('aqari_demo1e387::realstate_properties_cache_v1'); } catch (_) {}
+        try { sessionStorage.removeItem('realstate_properties_cache_v1'); } catch (_) {}
         if (typeof window.renderTable === 'function') window.renderTable();
         if (typeof window.updateDashboardPulse === 'function') window.updateDashboardPulse();
         if (window.addLog) window.addLog(`تحديث أسعار مجمع لعمارة (${area}): ${actionWord} ${Math.abs(delta)} ج/متر على ${doneCount} وحدة`);
@@ -7172,6 +7423,7 @@ window.importResaleExcel = (e) => {
         e.target.value = '';
         return alert('عفواً، ليس لديك صلاحية إضافة وحدات ريسيل.');
     }
+    if (typeof XLSX === 'undefined') { window.__aqLibNeeded('xlsx'); e.target.value = ''; return; }
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     if (window.showLoader) window.showLoader();
@@ -7383,6 +7635,7 @@ window.reviewSalesImportChanges = (summary, operations) => new Promise(resolve =
 });
 
 window.importReviewedSales14 = async (e) => {
+    if (typeof XLSX === 'undefined') { window.__aqLibNeeded('xlsx'); if (e && e.target) e.target.value = ''; return; }
     if (window.currentUserRole !== 'admin') return alert('تصحيح المبيعات بمعرف السجل للأدمن فقط.');
     if (window.currentUserRole !== 'admin' && !(window.myPermissions && (window.myPermissions.canAddProp || window.myPermissions.canEditProp))) {
         return alert('عفواً، هذه الصلاحية لمدير النظام فقط.');
@@ -8117,7 +8370,7 @@ window.importReviewedSales14 = async (e) => {
             try {
                 for (let i = localStorage.length - 1; i >= 0; i--) {
                     const k = localStorage.key(i);
-                    if (k && (k.startsWith('aqari_demo1e387::aqari_fcache_v3_') || k.startsWith('aqari_demo1e387::aqari_sold_booked_cache_'))) {
+                    if (k && (k.startsWith('aqari_fcache_v3_') || k.startsWith('aqari_sold_booked_cache_'))) {
                         localStorage.removeItem(k);
                     }
                 }
@@ -8153,8 +8406,8 @@ window.__reportRevalInflight = window.__reportRevalInflight || new Map();
 
 window.revalidateReportMonths = async (months, options = {}) => {
     const THROTTLE = options.throttleMs !== undefined ? options.throttleMs : window.REPORT_REVAL_THROTTLE_MS;
-    const LS_KEY = 'aqari_demo1e387::aqari_report_reval_v1';
-    const SOLD_KEY = 'aqari_demo1e387::aqari_sold_booked_cache_v5';
+    const LS_KEY = 'aqari_report_reval_v1';
+    const SOLD_KEY = 'aqari_sold_booked_cache_v5';
     const isDeal = (p) => p && (p.status === 'تم البيع' || p.status === 'تم الحجز');
     const effMonth = (p) => String(p.statusDate || p.date || p.saleDate || '').slice(0, 7);
 
@@ -8200,7 +8453,7 @@ window.revalidateReportMonths = async (months, options = {}) => {
                 // تحديث نسخ الكاش الوسيط (aqari_fcache_v3_*) بنفس النسخة الجديدة، بصفر قراءات إضافية.
                 // من غير كده أي إعادة جلب لاحقة (انتهاء 6 ساعات أو إشعار بيع/حجز) كانت بترجّع النسخة القديمة من الكاش الوسيط وتمسح التصحيح.
                 try {
-                    const PREFIX = 'aqari_demo1e387::aqari_fcache_v3_';
+                    const PREFIX = 'aqari_fcache_v3_';
                     const san = (o) => {
                         if (o === undefined) return null;
                         if (!o || typeof o !== 'object') return o;
