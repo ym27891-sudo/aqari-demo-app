@@ -1847,12 +1847,10 @@ document.addEventListener('DOMContentLoaded', async () => {
    (auth.js?v=af6e326 ...) فالتحديث مكنش بيوصل للمتصفحات اللي عندها نسخة قديمة في الكاش. */
 (function () {
     var B = window.__AQARI_BUILD || '1';
-    /* ختم خاص لملف واحد لما يتغير لوحده من غير ما البيلد كله يتحرك */
-    var XTRA = { 'auth.js': 'd' };
     ['auth.js', 'admin.js', 'finance.js', 'features.js'].forEach(function (f) {
         var s = document.createElement('script');
         s.type = 'module';
-        s.src = f + '?v=' + encodeURIComponent(B + (XTRA[f] || ''));
+        s.src = f + '?v=' + encodeURIComponent(B);
         document.head.appendChild(s);
     });
 })();
