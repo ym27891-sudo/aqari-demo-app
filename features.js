@@ -5136,7 +5136,7 @@ window.addEventListener('load', () => {
         } else {
             const cleanCount = String(Math.min(window._trueUnreadNotifFilterCount || window._trueUnreadNotifCount, 10));
             if (badge.innerText !== cleanCount) badge.innerText = cleanCount;
-            badge.classList.remove('hidden');
+            if (badge.classList.contains('hidden')) badge.classList.remove('hidden');
         }
     };
 
