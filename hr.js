@@ -46,7 +46,8 @@ const S = {
 };
 const STATUS = { active: ['نشط', 'b-green'], leave: ['في إجازة', 'b-amber'], suspended: ['موقوف', 'b-red'] };
 const LTYPE = { annual: 'سنوي', sick: 'مرضي', unpaid: 'بدون أجر' };
-const LSTAT = { pending: ['قيد المراجعة', 'b-amber'], approved: ['معتمدة', 'b-green'], rejected: ['مرفوضة', 'b-red'], cancelled: ['ملغاة', 'b-gray'] };
+const LSTAT = { pending: ['بانتظار التيم ليدر', 'b-amber'], leader_approved: ['بانتظار الموارد البشرية', 'b-blue'], approved: ['معتمدة', 'b-green'], rejected: ['مرفوضة', 'b-red'], cancelled: ['ملغاة', 'b-gray'] };
+const lstat = (k) => LSTAT[k] || ['قيد المراجعة', 'b-amber'];
 
 /* ---------- access ---------- */
 async function resolveAccess(user) {
@@ -188,6 +189,7 @@ function empForm(e) {
     + '<div class="fld"><label>تاريخ التعيين</label><input id="f_hire" type="date" value="' + esc(x.hireDate) + '"></div>'
     + '<div class="fld"><label>كود البصمة</label><input id="f_fp" dir="ltr" value="' + esc(x.fpCode) + '"><span class="hint">نفس رقم الموظف على جهاز البصمة. بيربط ملف الجهاز بالموظف.</span></div>'
     + '<div class="fld"><label>الحالة</label><select id="f_status">' + opt('active', 'نشط') + opt('leave', 'في إجازة') + opt('suspended', 'موقوف') + '</select></div>'
+    + '<div class="fld"><label>التيم ليدر</label><select id="f_tl">' + tlOptions(x) + '</select><span class="hint">الموظف ده بيعتمد إجازات الموظف من شاشة «إجازاتي» قبل ما تروح للموارد البشرية.</span></div>'
     + '<div class="fld"><label>رصيد الإجازات السنوي (أيام)</label><input id="f_bal" type="number" min="0" step="0.5" value="' + esc(x.annualBalance ?? 21) + '"></div>'
     + '<div class="fld"><label>تاريخ انتهاء العقد (اختياري)</label><input id="f_end" type="date" value="' + esc(x.contractEnd) + '"></div>'
     + '<div class="fld"><label>بداية الدوام</label><input id="f_sin" type="time" value="' + esc(x.shiftStart || DEF_IN) + '"></div>'
@@ -195,6 +197,14 @@ function empForm(e) {
     + '<div style="display:flex;gap:8px;margin-bottom:6px"><button type="button" class="pill sm" onclick="hrPreset(\'11:00\',\'19:00\')" title="دوام من 11 الصبح لـ 7 المغرب"><span>من <span class="num">11:00</span> إلى <span class="num">19:00</span></span></button><button type="button" class="pill sm" onclick="hrPreset(\'12:00\',\'20:00\')" title="دوام من 12 الضهر لـ 8 بالليل"><span>من <span class="num">12:00</span> إلى <span class="num">20:00</span></span></button></div>'
     + '<div class="mfoot"><button class="pill primary" onclick="hrSaveEmp(\'' + (e ? e.id : '') + '\')">حفظ</button>'
     + (e ? '<button class="pill danger" onclick="hrDelEmp(\'' + e.id + '\')" title="حذف الموظف مع حضوره وإجازاته نهائيًا">حذف الموظف</button>' : '') + '</div>';
+}
+/* التيم ليدر: حقل على ملف الموظف نفسه (teamLeaderId = رقم ملف الموظف اللي بيوافق + teamLeaderName للعرض).
+   لو الموظف مالوش تيم ليدر، طلب الإجازة بيروح للموارد البشرية على طول. */
+function tlOptions(x) {
+  const cur = (x && x.teamLeaderId) || '', own = (x && x.id) || '';
+  const rows = S.emps.filter((y) => y.id !== own).map((y) => '<option value="' + y.id + '"' + (cur === y.id ? ' selected' : '') + '>' + esc(y.name) + (y.jobTitle ? ' — ' + esc(y.jobTitle) : '') + '</option>').join('');
+  const missing = cur && !S.emps.some((y) => y.id === cur) ? '<option value="' + cur + '" selected>' + esc((x && x.teamLeaderName) || 'تيم ليدر محذوف') + '</option>' : '';
+  return '<option value=""' + (cur ? '' : ' selected') + '>بدون تيم ليدر (الطلب يروح للموارد البشرية على طول)</option>' + missing + rows;
 }
 function addEmp() { openModal(empForm(null)); }
 window.hrPreset = (a, b) => { $('#f_sin').value = a; $('#f_sout').value = b; };
@@ -205,7 +215,8 @@ window.hrSaveEmp = async (id) => {
   const fp = g('f_fp');
   if (fp && S.emps.some((e) => e.id !== id && normCode(e.fpCode) === normCode(fp))) return toast('كود البصمة ده مستخدم لموظف تاني', true);
   const bal = Number(g('f_bal')); if (isNaN(bal) || bal < 0) return toast('رصيد الإجازات لازم يكون رقم', true);
-  const data = { name, jobTitle: g('f_job'), department: g('f_dep'), phone: g('f_phone'), hireDate: g('f_hire'), fpCode: fp, status: g('f_status'), annualBalance: bal, contractEnd: g('f_end'), shiftStart: g('f_sin') || DEF_IN, shiftEnd: g('f_sout') || DEF_OUT, updatedAt: serverTimestamp() };
+  const tlId = g('f_tl'); const tl = tlId ? empById(tlId) : null;
+  const data = { name, jobTitle: g('f_job'), department: g('f_dep'), phone: g('f_phone'), hireDate: g('f_hire'), fpCode: fp, status: g('f_status'), annualBalance: bal, contractEnd: g('f_end'), shiftStart: g('f_sin') || DEF_IN, shiftEnd: g('f_sout') || DEF_OUT, teamLeaderId: tlId || '', teamLeaderName: tl ? String(tl.name || '') : '', updatedAt: serverTimestamp() };
   try {
     if (id) { await updateDoc(doc(db, 'hr_employees', id), data); Object.assign(empById(id), data, { updatedAt: null }); }
     else { data.createdAt = serverTimestamp(); const r = await addDoc(collection(db, 'hr_employees'), data); S.emps.push({ id: r.id, ...data }); S.emps.sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar')); }
@@ -246,7 +257,7 @@ window.hrFile = async (id) => {
   const e = empById(id); if (!e) return;
   const ym = monthOf(todayStr()); await ensureMonth(ym);
   const sm = monthSummary(e, ym);
-  const lv = S.leaves.filter((l) => l.empId === id).slice(0, 8).map((l) => '<tr><td>' + LTYPE[l.type] + '</td><td>' + fmtDate(l.from) + '</td><td>' + fmtDate(l.to) + '</td><td>' + num(l.days) + '</td><td><span class="badge ' + LSTAT[l.status][1] + '">' + LSTAT[l.status][0] + '</span></td></tr>').join('');
+  const lv = S.leaves.filter((l) => l.empId === id).slice(0, 8).map((l) => '<tr><td>' + LTYPE[l.type] + '</td><td>' + fmtDate(l.from) + '</td><td>' + fmtDate(l.to) + '</td><td>' + num(l.days) + '</td><td><span class="badge ' + lstat(l.status)[1] + '">' + lstat(l.status)[0] + '</span></td></tr>').join('');
   openModal('<h2><span>' + esc(e.name) + '</span><button class="pill sm" onclick="hrClose()">إغلاق</button></h2>'
     + '<div class="kv"><div><span>الوظيفة</span><b style="font-size:14px">' + esc(e.jobTitle || '-') + '</b></div><div><span>القسم</span><b style="font-size:14px">' + esc(e.department || '-') + '</b></div><div><span>رقم الموبايل</span><b style="font-size:14px">' + num(e.phone || '-') + '</b></div><div><span>تاريخ التعيين</span><b style="font-size:14px">' + fmtDate(e.hireDate) + '</b></div><div><span>كود البصمة</span><b style="font-size:14px">' + num(e.fpCode || '-') + '</b></div><div><span>الحالة</span><b style="font-size:14px">' + badge(effStatus(e)) + '</b></div><div><span>الدوام</span><b style="font-size:14px">' + shiftCell(e) + '</b></div></div>'
     + '<div class="kv"><div><span>رصيد الإجازات السنوي</span><b>' + num(e.annualBalance ?? 0) + '</b></div><div><span>أيام الحضور هذا الشهر</span><b>' + num(sm.present) + '</b></div><div><span>أيام التأخير</span><b>' + num(sm.lateDays) + '</b></div><div><span>دقائق التأخير</span><b>' + num(sm.lateMin) + '</b></div><div><span>دقائق الإضافي</span><b>' + num(sm.otMin) + '</b></div></div>'
@@ -454,18 +465,23 @@ window.hrConfirmImport = async () => {
 };
 
 /* ---------- leaves ---------- */
+// اسم التيم ليدر اللي على ملف الموظف وقت الطلب (من بيانات الموظف نفسه)
+function leaderOf(empId) { const e = empById(empId); if (!e) return ''; const t = e.teamLeaderId ? empById(e.teamLeaderId) : null; return t ? String(t.name || '') : String(e.teamLeaderName || ''); }
 function viewLv() {
   const f = S.lvFilter;
-  const pills = [['all', 'الكل'], ['pending', 'قيد المراجعة'], ['approved', 'معتمدة'], ['rejected', 'مرفوضة']].map(([k, l]) => '<button class="pill sm' + (f === k ? ' on' : '') + '" onclick="hrLvFilter(\'' + k + '\')">' + l + '</button>').join('');
+  const pills = [['all', 'الكل'], ['pending', 'بانتظار التيم ليدر'], ['leader_approved', 'بانتظار الموارد البشرية'], ['approved', 'معتمدة'], ['rejected', 'مرفوضة']].map(([k, l]) => '<button class="pill sm' + (f === k ? ' on' : '') + '" onclick="hrLvFilter(\'' + k + '\')">' + l + '</button>').join('');
   const list = S.leaves.filter((l) => f === 'all' || l.status === f);
   const rows = list.map((l) => {
     let a = '';
-    if (l.status === 'pending') a = '<button class="pill sm" onclick="hrLvDecide(\'' + l.id + '\',\'approved\')" title="اعتماد الإجازة، وللسنوي بيتخصم من رصيد الموظف">اعتماد</button> <button class="pill sm danger" onclick="hrLvDecide(\'' + l.id + '\',\'rejected\')" title="رفض الطلب">رفض</button>';
+    if (l.status === 'pending') a = '<button class="pill sm" onclick="hrLvDecide(\'' + l.id + '\',\'approved\')" title="اعتماد الإجازة من الموارد البشرية، وللسنوي بيتخصم من رصيد الموظف">اعتماد</button> <button class="pill sm danger" onclick="hrLvDecide(\'' + l.id + '\',\'rejected\')" title="رفض الطلب">رفض</button>';
+    else if (l.status === 'leader_approved') a = '<button class="pill sm" onclick="hrLvDecide(\'' + l.id + '\',\'approved\')" title="اعتماد الإجازة بعد موافقة التيم ليدر، وللسنوي بيتخصم من رصيد الموظف">اعتماد</button> <button class="pill sm danger" onclick="hrLvDecide(\'' + l.id + '\',\'rejected\')" title="رفض الطلب">رفض</button>';
     else if (l.status === 'approved') a = '<button class="pill sm danger" onclick="hrLvDecide(\'' + l.id + '\',\'cancelled\')" title="إلغاء الإجازة المعتمدة وإرجاع الرصيد">إلغاء</button>';
-    return '<tr><td class="name">' + esc(l.empName) + '</td><td>' + LTYPE[l.type] + '</td><td>' + fmtDate(l.from) + '</td><td>' + fmtDate(l.to) + '</td><td>' + num(l.days) + '</td><td><span class="badge ' + LSTAT[l.status][1] + '">' + LSTAT[l.status][0] + '</span></td><td>' + a + '</td></tr>';
+    const ld = leaderOf(l.empId) || (l.leaderName || '');
+    const who = l.status === 'pending' ? '' : (l.leaderDecidedBy ? '<div class="mini" style="font-size:11px;color:var(--mute)">موافقة التيم ليدر: ' + esc(l.leaderDecidedBy) + '</div>' : '');
+    return '<tr><td class="name">' + esc(l.empName) + '</td><td>' + (ld ? esc(ld) : '<span style="color:var(--mute)">—</span>') + '</td><td>' + LTYPE[l.type] + '</td><td>' + fmtDate(l.from) + '</td><td>' + fmtDate(l.to) + '</td><td>' + num(l.days) + '</td><td><span class="badge ' + lstat(l.status)[1] + '">' + lstat(l.status)[0] + '</span>' + who + '</td><td>' + a + '</td></tr>';
   }).join('');
-  return '<div class="filters">' + pills + '</div><div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>الموظف</th><th>النوع</th><th>من</th><th>إلى</th><th>أيام العمل</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody>' + (rows || '<tr><td colspan="7" class="empty">مفيش طلبات إجازة</td></tr>') + '</tbody></table></div>'
-    + '<div class="tfoot"><span>الإجازة السنوية بس هي اللي بتتخصم من الرصيد. المرضي وبدون أجر بيتسجلوا من غير خصم. أيام الراحة الأسبوعية مش بتتحسب.</span></div></div>';
+  return '<div class="filters">' + pills + '</div><div class="card"><div class="tbl-wrap"><table class="t"><thead><tr><th>الموظف</th><th>التيم ليدر</th><th>النوع</th><th>من</th><th>إلى</th><th>أيام العمل</th><th>الحالة</th><th>إجراءات</th></tr></thead><tbody>' + (rows || '<tr><td colspan="8" class="empty">مفيش طلبات إجازة</td></tr>') + '</tbody></table></div>'
+    + '<div class="tfoot"><span>الطلب بيمشي: الموظف من شاشة «إجازاتي» ← التيم ليدر بتاعه يوافق ← الموارد البشرية تعتمد. الرصيد بيتخصم بعد اعتماد الموارد البشرية بس. الإجازة السنوية بس هي اللي بتتخصم، والمرضي وبدون أجر من غير خصم، وأيام الراحة الأسبوعية مش بتتحسب.</span></div></div>';
 }
 window.hrLvFilter = (k) => { S.lvFilter = k; render(); };
 function addLeave() {
@@ -482,8 +498,9 @@ window.hrSaveLeave = async () => {
   const empId = $('#l_emp').value, e = empById(empId), type = $('#l_type').value, from = $('#l_from').value, to = $('#l_to').value;
   if (!e) return toast('اختار موظف', true); if (!parseYmd(from) || !parseYmd(to) || to < from) return toast('التواريخ مش صحيحة', true);
   const days = workingDays(from, to); if (days <= 0) return toast('الفترة كلها أيام راحة، مفيش أيام عمل', true);
-  if (S.leaves.some((l) => l.empId === empId && (l.status === 'approved' || l.status === 'pending') && l.from <= to && l.to >= from)) return toast('الموظف عنده إجازة تانية متداخلة مع الفترة دي', true);
-  const rec = { empId, empName: e.name, type, from, to, days, status: 'pending', createdBy: S.userName || '', createdAt: serverTimestamp() };
+  if (S.leaves.some((l) => l.empId === empId && (l.status === 'approved' || l.status === 'pending' || l.status === 'leader_approved') && l.from <= to && l.to >= from)) return toast('الموظف عنده إجازة تانية متداخلة مع الفترة دي', true);
+  // الموارد البشرية بتسجل الطلب بنفسها، فمفيش داعي يستنى التيم ليدر: بيروح على طول لاعتماد الموارد البشرية.
+  const rec = { empId, empName: e.name, type, from, to, days, status: 'leader_approved', createdBy: S.userName || '', createdByHR: true, createdAt: serverTimestamp() };
   try { const r = await addDoc(collection(db, 'hr_leaves'), rec); S.leaves.unshift({ id: r.id, ...rec }); closeModal(); render(); toast('تم تسجيل الطلب'); } catch (er) { toast('اترفض: ' + (er.code || er.message), true); }
 };
 window.hrLvDecide = async (id, to) => {
@@ -495,7 +512,7 @@ window.hrLvDecide = async (id, to) => {
       const ls = await tx.get(lr), es = await tx.get(er);
       if (!ls.exists() || !es.exists()) throw new Error('بيانات ناقصة');
       const cur = ls.data(), bal = Number(es.data().annualBalance || 0);
-      if (to === 'approved' || to === 'rejected') { if (cur.status !== 'pending') throw new Error('الطلب اتغير حالته، حدّث الصفحة'); }
+      if (to === 'approved' || to === 'rejected') { if (cur.status !== 'pending' && cur.status !== 'leader_approved') throw new Error('الطلب اتغير حالته، حدّث الصفحة'); }
       if (to === 'cancelled' && cur.status !== 'approved') throw new Error('الإجازة مش معتمدة');
       if (to === 'approved' && cur.type === 'annual') { if (cur.days > bal) throw new Error('الرصيد (' + bal + ') أقل من أيام الإجازة (' + cur.days + ')'); tx.update(er, { annualBalance: bal - cur.days }); tx.update(lr, { status: 'approved', deducted: cur.days, decidedAt: serverTimestamp(), decidedBy: S.userName || '' }); }
       else if (to === 'cancelled' && cur.deducted) { tx.update(er, { annualBalance: bal + cur.deducted }); tx.update(lr, { status: 'cancelled', decidedAt: serverTimestamp(), decidedBy: S.userName || '' }); }

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>إجازاتي | عقاري ERP</title>
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--page:#E8E5DF;--card:#F1EFE9;--head:#E2DFD8;--line:#D3CFC6;--ink:#25303b;--mute:#53606a;--acc:#4F6F8F;--acc2:#3D5A78;--field:#FAF9F6}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:'Cairo','Segoe UI',Tahoma,sans-serif;background:var(--page);color:var(--ink);min-height:100vh;font-size:14px}
+button{font-family:inherit;cursor:pointer}
+input,select,textarea{font-family:inherit;font-size:13px;color:var(--ink)}
+.num{direction:ltr;unicode-bidi:isolate;display:inline-block}
+#hdr{display:flex;align-items:center;gap:12px;padding:14px 22px;background:var(--page);border-bottom:1px solid var(--line)}
+#hdr .tile{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:10px;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.10);flex:0 0 auto}
+#hdr .tile img{width:28px;height:28px;object-fit:contain;display:block}
+#hdr h1{margin:0;font-size:20px;font-weight:800;line-height:1.2}
+#hdr .sub{font-size:12px;color:var(--mute);font-weight:600;margin-top:2px}
+#hdr .acts{margin-inline-start:auto;display:flex;gap:10px;align-items:center}
+.pill{border:1px solid var(--line);background:var(--field);color:var(--ink);border-radius:12px;padding:8px 18px;font-weight:700;font-size:13px;text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap}
+.pill:hover{background:var(--head)}
+.pill.primary{background:var(--acc2);border-color:var(--acc2);color:#fff}
+.pill.primary:hover{background:#34506b}
+.pill.sm{padding:5px 13px;font-size:12px}
+.pill.on{background:var(--acc2);border-color:var(--acc2);color:#fff}
+.pill.green{background:#2F7D57;border-color:#2F7D57;color:#fff}
+.pill.danger{color:#9A3B2E}
+.pill[disabled]{opacity:.5;cursor:default}
+#tabs{display:flex;gap:8px;padding:16px 22px 4px;flex-wrap:wrap}
+#tabs .pill{padding:9px 20px;font-size:14px}
+main{padding:12px 22px 28px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px}
+.strip{display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:12px}
+.strip .cell{padding:14px 22px;border-inline-start:1px solid var(--line);display:flex;flex-direction:column;gap:2px}
+.strip .cell:first-child{border-inline-start:0}
+.strip .lbl{font-size:12px;color:var(--mute);font-weight:700}
+.strip .val{font-size:26px;font-weight:800}
+.strip .val.warn{color:#9A3B2E}
+.filters{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+.search{flex:1;min-width:220px;display:flex;align-items:center;gap:8px;background:var(--field);border:1px solid var(--line);border-radius:12px;padding:0 12px}
+.search input{border:0;background:transparent;outline:0;flex:1;padding:9px 0;font-size:13px}
+.tbl-wrap{overflow:auto}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+table.t th{background:var(--head);color:var(--mute);font-weight:700;font-size:12.5px;padding:12px 14px;text-align:start;border-bottom:1px solid var(--line);white-space:nowrap}
+table.t td{padding:11px 14px;border-bottom:1px solid var(--line);font-weight:600;white-space:nowrap}
+table.t tr:last-child td{border-bottom:0}
+table.t td.name{font-weight:800}
+.tfoot{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-top:1px solid var(--line);font-size:12px;color:var(--mute);font-weight:600}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:3px 12px;border-radius:99px;font-size:12px;font-weight:700;border:1px solid transparent}
+.badge:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.b-green{background:#E3EFE6;color:#2F6B45;border-color:#C7DFCD}
+.b-amber{background:#F4E8C8;color:#8A6414;border-color:#E6D49E}
+.b-red{background:#F3DAD6;color:#9A3B2E;border-color:#E6BDB6}
+.b-gray{background:#E8E5DF;color:#53606a;border-color:#D3CFC6}
+.b-blue{background:#DCE7F1;color:#2F5B87;border-color:#C3D6E6}
+.empty{padding:34px 16px;text-align:center;color:var(--mute);font-weight:700}
+.note{padding:14px 18px;font-size:13px;line-height:1.9;font-weight:600}
+.note.soft{background:#F4EDD8;border:1px solid #E6D49E;border-radius:14px;color:#6D5212;margin-bottom:12px}
+.panel{margin-top:12px;padding:14px 16px}
+.panel h3{margin:0 0 8px;font-size:14px;font-weight:800}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:8px 0}
+.kv div{background:var(--field);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.kv b{display:block;font-size:18px;font-weight:800}
+.kv span{font-size:11.5px;color:var(--mute);font-weight:700}
+.ov{position:fixed;inset:0;background:rgba(37,48,59,.45);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:28px 12px;overflow:auto}
+.modal{background:var(--page);border:1px solid var(--line);border-radius:18px;width:100%;max-width:560px;padding:18px}
+.modal.wide{max-width:760px}
+.modal h2{margin:0 0 12px;font-size:17px;font-weight:800;display:flex;justify-content:space-between;align-items:center}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fld{display:flex;flex-direction:column;gap:4px;margin-bottom:6px}
+.fld label{font-size:12px;font-weight:700;color:var(--mute)}
+.fld input,.fld select,.fld textarea{background:var(--field);border:1px solid var(--line);border-radius:10px;padding:8px 10px;outline:0}
+.fld input:focus,.fld select:focus{border-color:var(--acc)}
+.fld .hint{font-size:11.5px;color:var(--mute);font-weight:600}
+.mfoot{display:flex;gap:8px;justify-content:flex-start;margin-top:12px;flex-wrap:wrap}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 20px;border-radius:12px;font-weight:700;z-index:99;font-size:13px}
+.toast.err{background:#9A3B2E}
+.res{background:var(--field);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin-bottom:12px;font-weight:600;line-height:2}
+.res b{font-weight:800}
+@media (max-width:760px){
+ #hdr{padding:10px 12px}#tabs{padding:12px 12px 4px}main{padding:8px 12px 24px}
+ .strip{grid-template-columns:1fr 1fr}.strip .cell:nth-child(3){border-inline-start:0}
+ .grid2{grid-template-columns:1fr}
+}
+@media print{#hdr .acts,#tabs,.filters,.tfoot .pill,.noprint{display:none!important}body{background:#fff}}
+
+.lvrow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-items:end}
+.lvrow .fld{margin-bottom:0}
+.lvrow .fld label{margin-bottom:2px}
+.lvrow .fld input,.lvrow .fld select{width:100%;box-sizing:border-box;height:38px;padding:6px 10px}
+@media (max-width:760px){.lvrow{grid-template-columns:1fr;gap:8px}}
+</style>
+</head>
+<body style="visibility:hidden">
+<header id="hdr">
+  <span class="tile" aria-hidden="true"><img src="icon-192.png" alt=""></span>
+  <div><h1>إجازاتي</h1><div class="sub">طلب إجازة من ملفك، ومتابعة رصيدك، واعتماد طلبات فريقك</div></div>
+  <div class="acts">
+    <a class="pill" href="index.html" id="homeBtn" title="الرجوع للشاشة الرئيسية">الرئيسية</a>
+    <a class="pill" id="hrBtn" style="display:none" href="hr.html" title="شاشة الموارد البشرية">الموارد البشرية</a>
+  </div>
+</header>
+<main id="view"></main>
+<div id="mroot"></div>
+<script type="module" src="leave.js?v=730862f"></script>
+</body>
+</html>

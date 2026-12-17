@@ -5,6 +5,17 @@ const C = globalThis.CommissionCore;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (n) => (Number(n) || 0).toLocaleString('en-US');
+/* رسالة تأكيد عائمة: بتظهر فوق أي حتة في الصفحة (الجدول طويل، والرسالة اللي فوق الصفحة مش بتتشاف وانت تحت). */
+function toast(msg, bad) {
+  try {
+    var old = document.getElementById('cmToast'); if (old) old.remove();
+    var t = document.createElement('div');
+    t.id = 'cmToast'; t.textContent = msg;
+    t.style.cssText = 'position:fixed;left:50%;bottom:26px;transform:translateX(-50%);z-index:99999;padding:12px 22px;border-radius:14px;font-weight:800;font-size:14px;box-shadow:0 8px 24px rgba(15,23,42,.25);color:#fff;background:' + (bad ? '#9A3B2E' : '#2F7D57') + ';max-width:92vw;text-align:center';
+    document.body.appendChild(t);
+    setTimeout(function () { if (t && t.parentNode) t.remove(); }, bad ? 6500 : 4200);
+  } catch (e) {}
+}
 const SRC = { personal: 'ديركت السيلز (مجهود شخصي)', company: 'عميل الشركة', indirect: 'بروكر خارجي', board: 'مجلس إدارة', target_only: 'تارجت فقط' };
 // display label of a sale's type; for company clients also the recorded lead source (existing fields companyLeadType / companyCampaignName), only when present. Display only.
 const srcLabel = (p) => { let s = SRC[p.commissionSource] || ''; if (p.commissionSource === 'company') { const l = String(p.companyLeadType || '').replace(/\s*\([^)]*\)\s*/g, ' ').trim(), c = String(p.companyCampaignName || '').trim(); if (l) s += ' · ' + l; if (c) s += ' · ' + c; } return s; };
@@ -13,7 +24,11 @@ const COLS = [['indirect', 'بروكر خارجي (غير مباشر)'], ['compa
 const MGMT = ['salesmgr', 'opsmgr', 'admin', 'hr'];
 const ui = { roster: {}, year: new Date().getFullYear(), months: new Set(), q: '', sel: new Set(), cur: null, view: 'list', picker: false, price: 1000000, draft: null, msg: '', msgBad: false, printHtml: '' };
 const soldDate = (p) => String(p.statusDate || p.date || p.saleDate || '').slice(0, 10);
-const props = () => (typeof globalThis.__opsGetProps === 'function' ? globalThis.__opsGetProps() : []).filter((p) => p.status === 'تم البيع' && !!p.salePostedAt && p.commissionSource !== 'board'); // board-owned sales (exact commissionSource 'board') are hidden from this commission tab, list, selection and printing only. Target-only and every other type stay. Nothing is deleted or changed in the sales data.
+/* بوابة البيعة في تبويب العمولات: نفس بوابة تقرير العمولات في المالية (finance_app.js) وكشف حساب الموظف —
+   مبيعة مرحّلة القيد أو مبيعة ليها تاريخ بيع. القيد مش شرط (قرار ١٠ ديسمبر). قبل كده كان الشرط salePostedAt
+   لوحده، ومفيش أي مكان في التطبيق بيكتب salePostedAt غير ترحيل القيد في الدفاتر، فالتبويب كان بيفضل فاضي. */
+const soldGate = (p) => !!(p.salePostedAt || p.statusDate || p.saleDate || p.contractDate || p.priceAtSale);
+const props = () => (typeof globalThis.__opsGetProps === 'function' ? globalThis.__opsGetProps() : []).filter((p) => p.status === 'تم البيع' && soldGate(p) && p.commissionSource !== 'board'); // board-owned sales (exact commissionSource 'board') are hidden from this commission tab, list, selection and printing only. Target-only and every other type stay. Nothing is deleted or changed in the sales data.
 const isCalc = (p) => !!(p.commissionSource && soldDate(p));
 const canEditBrokerAll = () => !!globalThis.__opsBrokerEditAll;
 const latest = () => { const v = state().versions; return v[v.length - 1]; };
@@ -63,6 +78,8 @@ function css() {
 #opsTab_commissions table.cm td.val{white-space:nowrap}#opsTab_commissions table.cm td.n input[type=text]{width:62% !important}#opsTab_commissions table.cm td.n label.mini{white-space:nowrap}#opsTab_commissions .pick{margin-bottom:8px}#opsTab_commissions .cmwrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
 #opsTab_commissions .dtgl{display:inline-block;font-size:11px;color:#53606a;cursor:pointer;margin-right:8px;text-decoration:underline;font-weight:400}
 #opsTab_commissions .val{font-weight:800;color:#25303b;font-size:15px}#opsTab_commissions .val small{font-weight:400;color:#53606a;font-size:11px}
+#opsTab_commissions .fixbox{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:#2f5b87;margin-top:4px;white-space:nowrap;cursor:pointer}
+#opsTab_commissions .fixbox input{accent-color:#4f6f8f;width:15px;height:15px;cursor:pointer}
 #opsTab_commissions .in{display:inline-block;width:88px;text-align:center;background:#e8e5df !important;border:1px solid #a9a79f !important;border-radius:8px !important;padding:5px 8px !important;color:#25303b;font-weight:700;font-size:15px !important}#opsTab_commissions td:nth-child(3) .in,#opsTab_commissions th.first{border-color:#4f7396 !important}
 #opsTab_commissions .vin{width:74px;text-align:center;background:transparent !important;border:1px solid transparent !important;border-radius:8px !important;font-weight:800;font-size:15px !important}#opsTab_commissions .vin:hover{border-color:#a9a79f !important;background:#faf9f6 !important}#opsTab_commissions .vin:focus{border-color:#4f7396 !important;background:#fff !important}#opsTab_commissions .dim{opacity:.55}
 #opsTab_commissions .msel{font-size:10px !important;color:#7a8794;border:none !important;background:transparent !important;padding:0 !important}#opsTab_commissions .plain{font-weight:700;font-size:15px}
@@ -104,7 +121,7 @@ function totals(sel) {
 }
 const kv = (o) => Object.keys(o).sort((a, b) => o[b] - o[a]).map((k) => `<tr><td>${esc(k)}</td><td class="eng-num">${fmt(o[k])}</td></tr>`).join('') || '<tr><td colspan=2>-</td></tr>';
 
-function setMsg(m, bad) { ui.msg = m; ui.msgBad = !!bad; render(); }
+function setMsg(m, bad) { ui.msg = m; ui.msgBad = !!bad; toast(m, bad); render(); }
 const curSale = () => props().find((x) => x.id === ui.cur) || null;
 let noPreTick = false; // print copy must keep showing unconfirmed as unconfirmed
 function templateRoster(p) {
@@ -143,7 +160,7 @@ function pair(k, spec, price, active, edited, extra) {
   const amt = specAmt(spec, price), pc = specPct(spec, price);
   if (!active) return `<td class="grp dim">${spec ? (pc === '' ? '—' : '<span class="plain">' + pc + '%</span>') : '—'}</td><td class="val dim">${spec ? '<b>' + fmt(amt) + '</b> <small>ج</small>' : '—'}</td>`;
   const pm = !spec || spec.mode === 'perMillion';
-  return `<td class="grp"><input type="text" inputmode="decimal" class="in ${edited ? 'ovc' : ''}" data-pp="${esc(k)}" value="${pc === '' ? '' : pc + '%'}" ${pm ? '' : 'disabled'}><br><select data-md="${esc(k)}" class="msel"><option value="perMillion" ${pm ? 'selected' : ''}>${MODE.perMillion}</option><option value="fixed" ${pm ? '' : 'selected'}>${MODE.fixed}</option></select></td>
+  return `<td class="grp"><input type="text" inputmode="decimal" class="in ${edited ? 'ovc' : ''}" data-pp="${esc(k)}" value="${pc === '' ? '' : pc + '%'}" ${pm ? '' : 'disabled'}><br><label class="mini fixbox" title="مبلغ ثابت مش نسبة: المبلغ اللي في خانة الجنيه يفضل ثابت على أي بيعة الشخص ده فيها، مهما كان سعر البيع"><input type="checkbox" data-mf="${esc(k)}" ${pm ? '' : 'checked'}> مبلغ ثابت مش نسبة</label><select data-md="${esc(k)}" class="msel" style="display:none"><option value="perMillion" ${pm ? 'selected' : ''}>${MODE.perMillion}</option><option value="fixed" ${pm ? '' : 'selected'}>${MODE.fixed}</option></select></td>
 <td class="val"><input type="text" inputmode="decimal" class="vin ${edited ? 'ovc' : ''}" data-pv="${esc(k)}" value="${spec ? fmt(amt) : ''}" ${extra || ''}> <small>ج</small></td>`;
 }
 const num0 = (s) => Number(String(s == null ? '' : s).replace(/[^0-9.\-]/g, '')) || 0;
@@ -303,7 +320,7 @@ ${inList ? `<div class="fl"><b>اختار البيعة:</b><input type="text" id
 ${basis}
 ${inList ? '' : `<div class="cm-note">النسب والقيم هنا مأخوذة من أرقام الشيت (جنيه لكل مليون). النسب المكتوبة في الشيت نفسه مختلفة في بعض الصفوف، فكلها لسه مستنية تأكيدك. المستفيدون بيتحسبوا مبدئيًا بنفس رقم الإدارة المالية، ولا يتثبتوا على البيعة إلا بالحفظ.</div>`}
 <div class="cmwrap">${body}</div>${bar}
-${inList ? '' : '<div class="mini">كل تعديل بيعمل نسخة جديدة بتاريخها، والبيعات القديمة تفضل بأسماء ونسب وقت تسجيلها. ضغطة على أي صف في بيعة تفتح التعديل (حساب أو اسم يدوي).</div>'}</div>
+${inList ? '' : '<div class="mini">كل تعديل بيعمل نسخة جديدة بتاريخها، والبيعات القديمة تفضل بأسماء ونسب وقت تسجيلها. ضغطة على أي صف في بيعة تفتح التعديل (حساب أو اسم يدوي). لو حد عمولته مبلغ ثابت مش نسبة، علّم «مبلغ ثابت مش نسبة» على صفه وسيب المبلغ في خانة الجنيه — هيفضل ثابت على أي بيعة هو فيها.</div>'}</div>
 ${inList && sel.length ? `<div class="cm-card" style="margin-top:10px"><b>إجمالي المحدد (${sel.length} بيعة)</b>${sel.some((x) => compute(x).rosterSource === 'unassigned') ? ' <span class="cm-tag">بعض البيعات مستفيدوها غير مؤكدين وغير محسوبين</span>' : ''}<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px"><div><div>السيلز</div><table class="ops-table">${kv(T.sales)}</table></div><div><div>التيم ليدر</div><table class="ops-table">${kv(T.tl)}</table></div><div><div>باقي الموظفين</div><table class="ops-table">${kv(T.staff)}</table></div><div><div>البروكر</div><table class="ops-table"><tr><td>المجموع</td><td>${fmt(T.broker)}</td></tr></table></div><div><div>الإجمالي</div><table class="ops-table"><tr><td><b>${fmt(T.total)}</b></td></tr></table></div></div></div>` : ''}`;
   bind(host); { const pv = $('cmPreview'); if (pv && p) pv.innerHTML = previewHtml(p, host) || ''; }
   syncTopPrint();
@@ -333,7 +350,7 @@ function bind(host) {
   on('[data-m]', 'click', (e) => { const m = Number(e.currentTarget.dataset.m); ui.months.has(m) ? ui.months.delete(m) : ui.months.add(m); render(); });
   on('#cmYear', 'change', async (e) => { ui.year = num0(e.target.value) || ui.year; await ensureYear(ui.year); render(); });
   on('#cmSearch', 'input', (e) => { ui.q = e.target.value; const pos = e.target.selectionStart; render(); const n = $('cmSearch'); n.focus(); n.setSelectionRange(pos, pos); });
-  on('#cmAdd', 'click', () => { if (ui.view === 'default') { readDraft(host); const d = ensureDraft(); d.rows.push({ id: 'r' + Date.now(), title: '', name: '', active: true, note: '', role: null, personal: { mode: 'perMillion', value: 0 }, company: { mode: 'perMillion', value: 0 }, indirect: { mode: 'perMillion', value: 0 } }); render(); } else { const p = curSale(); if (!p) return; buildInto(host, p); ui.roster[p.id].rows.push({ id: 'x' + Date.now(), name: '', title: '', note: '', active: true, spec: { mode: 'fixed', value: 0 } }); render(); } });
+  on('#cmAdd', 'click', () => { if (ui.view === 'default') { readDraft(host); const d = ensureDraft(); d.rows.push({ id: 'r' + Date.now(), title: '', name: '', active: true, note: '', role: null, personal: { mode: 'perMillion', value: 0 }, company: { mode: 'perMillion', value: 0 }, indirect: { mode: 'perMillion', value: 0 } }); toast('اتضاف صف مستلم جديد. اضغط «حفظ كنسخة جديدة» لتثبيته.'); render(); } else { const p = curSale(); if (!p) return; buildInto(host, p); ui.roster[p.id].rows.push({ id: 'x' + Date.now(), name: '', title: '', note: '', active: true, spec: { mode: 'fixed', value: 0 } }); toast('اتضاف المستلم. اكتب اسمه ومبلغه واضغط «حفظ على البيعة» لتثبيته.'); render(); } });
   on('#cmDefaultBtn', 'click', () => { ui.view = 'default'; ui.draft = null; render(); });
   on('#cmCmp', 'click', (e) => { const w = host.querySelector('.cmwrap'); if (!w) return; const sh = w.classList.toggle('showall'); e.currentTarget.textContent = sh ? 'إخفاء المقارنة' : 'عرض المقارنة'; });
   on('#cmBack', 'click', () => { if (isDirty(host)) { const ok = typeof confirm === 'function' ? confirm('فيه تعديلات لسه ماتحفظتش. ترجع للقائمة وتتجاهلها؟') : true; if (!ok) return; } ui.view = 'list'; ui.draft = null; delete ui.roster[ui.cur]; render(); });
@@ -349,6 +366,7 @@ function bind(host) {
     pv.addEventListener('input', () => { pv.dataset.edited = '1'; pv.dataset.basis = 'egp'; if (pc && md.value === 'perMillion') pc.value = price() ? String(+(num0(pv.value) / price() * 100).toFixed(4)) + '%' : ''; upd(); });
     if (pc) pc.addEventListener('input', () => { pv.dataset.edited = '1'; pv.dataset.basis = 'pct'; pv.value = fmt(Math.round(price() * num0(pc.value) / 100)); upd(); });
     if (md) md.addEventListener('change', () => { pv.dataset.edited = '1'; pv.dataset.basis = 'egp'; const pm = md.value === 'perMillion'; if (pc) { pc.disabled = !pm; pc.value = pm && price() ? String(+(num0(pv.value) / price() * 100).toFixed(4)) + '%' : ''; } upd(); }); });
+  host.querySelectorAll('[data-mf]').forEach((cb) => { cb.addEventListener('change', () => { const k = cb.dataset.mf; const md = host.querySelector(`[data-md="${k}"]`); if (!md) return; md.value = cb.checked ? 'fixed' : 'perMillion'; md.dispatchEvent(new Event('change')); }); });
   host.querySelectorAll('[data-r-active],[data-r-name],[data-r-title],[data-r-note],[data-ov-rm],[data-ov-note],[data-ov-payout],input[name="cmBrk"]').forEach((el) => el.addEventListener('input', upd));
   // defaults
     on('[data-d-del]', 'click', (e) => { readDraft(host); const d = ensureDraft(); d.rows = d.rows.filter((r) => r.id !== e.currentTarget.dataset.dDel); render(); });
@@ -592,5 +610,6 @@ globalThis.opsExcelContext = async () => {
   XLSX.utils.book_append_sheet(wb, ws1, 'العمولات'); XLSX.utils.book_append_sheet(wb, ws2, 'المستفيدون');
   XLSX.writeFile(wb, fname);
 };
+
 
 
