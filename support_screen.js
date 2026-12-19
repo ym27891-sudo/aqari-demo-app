@@ -95,13 +95,14 @@ window.showSupportScreen = async (user, opts) => {
   box.style.cssText = 'position:fixed;inset:0;z-index:999999;background:#f6f3ee;overflow:auto;direction:rtl;font-family:Cairo,Arial,sans-serif;padding:20px';
   box.innerHTML = `<style>${CSS}</style><div class="sp-wrap">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><h2 style="font-size:21px;font-weight:800;color:#1e2a44;margin:0">لوحة تحكم الصيانة</h2><p style="color:#6b6f7a;font-size:13px;margin:4px 0 0">تشغيل وإيقاف مميزات التطبيق، ومتابعة الأخطاء الفنية. مفيش بيانات عملاء أو مالية هنا.</p></div><button id="supportOut" class="sp-btn ghost">تسجيل خروج</button></div>
-    <div class="sp-tabs"><button class="sp-tab on" data-t="feat">المميزات</button><button class="sp-tab" data-t="sub">الاشتراك والأسعار</button><button class="sp-tab" data-t="err">سجل الأخطاء</button>${canLockPanel ? '<button class="sp-tab" data-t="lock" title="قفل النظام مؤقتاً لكل الموظفين ما عدا الأدمن، وفتحه بنفس الزرار">قفل النظام</button>' : ''}</div>
+    <div class="sp-tabs"><button class="sp-tab on" data-t="feat">المميزات</button><button class="sp-tab" data-t="sub">الاشتراك والأسعار</button><button class="sp-tab" data-t="reads" title="عداد قراءات الفايربيز: كان في الهيدر، بقى هنا">القراءات</button><button class="sp-tab" data-t="err">سجل الأخطاء</button>${canLockPanel ? '<button class="sp-tab" data-t="lock" title="قفل النظام مؤقتاً لكل الموظفين ما عدا الأدمن، وفتحه بنفس الزرار">قفل النظام</button>' : ''}</div>
     <div id="spFeat"><div class="sp-card" id="spFeatList" style="padding:16px;color:#6b6f7a">جاري التحميل...</div>
       <div style="display:flex;align-items:center;gap:10px;margin-top:12px"><button id="spSave" class="sp-btn" disabled>حفظ التغييرات</button><span id="spMsg" style="font-size:13px;color:#6b6f7a"></span></div>
       <p style="font-size:12px;color:#6b6f7a;margin-top:10px">المميزات بعلامة "من السيرفر" بيتم منعها فعليًا في قواعد Firebase. اللي بعلامة "من الشاشة" بتختفي من الواجهة بس. التغيير بيظهر للمستخدمين في المرة الجاية اللي يفتحوا فيها التطبيق أو فورًا لو التطبيق مفتوح.</p></div>
     <div id="spSub" style="display:none"><div class="sp-card" id="spSubBox" style="padding:16px;color:#6b6f7a">جاري التحميل...</div>
       <div style="display:flex;align-items:center;gap:10px;margin-top:12px"><button id="spSubSave" class="sp-btn">حفظ الاشتراك</button><span id="spSubMsg" style="font-size:13px;color:#6b6f7a"></span></div>
       <p style="font-size:12px;color:#6b6f7a;margin-top:10px">البيانات دي في وثيقة منفصلة بيقراها الأدمن وحساب الصيانة بس. الموظفين مش بيشوفوها ولا بيوصلها. التنبيه بيظهر للأدمن بس. بعد الانتهاء التطبيق بيفضل شغال بالكامل، ومفيش حاجة بتتقفل أو بتتمسح.</p></div>
+    <div id="spReads" style="display:none"><div class="sp-card" id="spReadsBox" style="padding:16px;color:#6b6f7a">جاري التحميل...</div></div>
     <div id="spErr" style="display:none"><div class="sp-card" id="supportList" style="padding:12px">جاري التحميل...</div></div>
     ${canLockPanel ? '<div id="spLock" style="display:none"><div class="sp-card" id="spLockBox" style="padding:16px;color:#6b6f7a">جاري التحميل...</div></div>' : ''}</div>`;
   document.getElementById('supportOut').onclick = adminMode
@@ -125,6 +126,8 @@ window.showSupportScreen = async (user, opts) => {
     document.getElementById('spFeat').style.display = b.dataset.t === 'feat' ? '' : 'none';
     document.getElementById('spSub').style.display = b.dataset.t === 'sub' ? '' : 'none';
     if (b.dataset.t === 'sub' && !subLoaded) { subLoaded = true; loadSub(); }
+    document.getElementById('spReads').style.display = b.dataset.t === 'reads' ? '' : 'none';
+    if (b.dataset.t === 'reads') loadReads();
     document.getElementById('spErr').style.display = b.dataset.t === 'err' ? '' : 'none';
     if (b.dataset.t === 'err' && !errLoaded) { errLoaded = true; loadErrors(); }
     const lockPane = document.getElementById('spLock'); if (lockPane) lockPane.style.display = b.dataset.t === 'lock' ? '' : 'none';
@@ -155,6 +158,43 @@ window.showSupportScreen = async (user, opts) => {
     catch (e) { msg.style.color = '#b00'; msg.textContent = 'اترفض: ' + (e.code || 'error'); saveBtn.disabled = false; }
   };
 
+
+  // القراءات: عداد قراءات الفايربيز كان في هيدر الشاشات، وطلب يوسف (١٩/١٢) إنه يبقى هنا في اللوحة بس.
+  // مفيش قراءة زيادة: الأرقام من الرادار المحلي (window._firestoreRadar) وعداد الجلسة (window.firestoreReadStats).
+  function loadReads() {
+    const box = document.getElementById('spReadsBox'); if (!box) return;
+    const r = window._firestoreRadar || {};
+    const session = (window.firestoreReadStats && window.firestoreReadStats.totalDocsRead) || 0;
+    box.innerHTML =
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">' +
+        '<div style="background:#fdecec;border:1px solid #f3c7c7;border-radius:12px;padding:12px;text-align:center">' +
+          '<div style="font-size:12px;font-weight:800;color:#a52020">قراءات فعلية من السيرفر اليوم</div>' +
+          '<div id="spReadsTotal" style="font-size:26px;font-weight:900;color:#a52020;margin-top:4px">' + esc(r.totalReads || 0) + '</div>' +
+        '</div>' +
+        '<div style="background:#e5f0e8;border:1px solid #c3ddcb;border-radius:12px;padding:12px;text-align:center">' +
+          '<div style="font-size:12px;font-weight:800;color:#2f6b43">قراءات وفرها الكاش (مجاناً)</div>' +
+          '<div id="spReadsSaved" style="font-size:26px;font-weight:900;color:#2f6b43;margin-top:4px">' + esc(r.savedReads || 0) + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">' +
+        '<button id="spReadsDetail" class="sp-btn">الرادار التفصيلي (الجداول والأجهزة)</button>' +
+        '<button id="spReadsClear" class="sp-btn ghost">تفريغ الكاش ومزامنة شاملة</button>' +
+        '<button id="spReadsReset" class="sp-btn ghost">تصفير عداد الرادار</button>' +
+      '</div>' +
+      '<p style="font-size:12px;color:#6b6f7a;margin-top:10px;line-height:1.8">قراءات الجلسة الحالية على الجهاز ده: <b id="spReadsSession">' + esc(session) + '</b> وثيقة. العداد ده مش بيظهر في أي شاشة عمل، ولا بيتبعت لحد.</p>';
+    const det = document.getElementById('spReadsDetail');
+    if (det) det.onclick = () => {
+      try {
+        if (typeof window.openFirestoreRadarModal === 'function') window.openFirestoreRadarModal();
+        const m = document.getElementById('firestoreRadarModal');
+        if (m) m.style.zIndex = '1000001'; /* يطلع فوق اللوحة */
+      } catch (e) {}
+    };
+    const clr = document.getElementById('spReadsClear');
+    if (clr) clr.onclick = () => { try { if (typeof window.forceClearFirestoreCacheNow === 'function') window.forceClearFirestoreCacheNow(); } catch (e) {} };
+    const rst = document.getElementById('spReadsReset');
+    if (rst) rst.onclick = () => { try { if (typeof window.resetFirestoreRadarState === 'function') window.resetFirestoreRadarState(); loadReads(); } catch (e) {} };
+  }
 
   // الاشتراك والأسعار: وثيقة support_billing/main (الأدمن وحساب الصيانة بس). قراءة واحدة عند فتح التبويب، وكتابة واحدة عند الحفظ.
   const billRef = doc(db, 'support_billing', 'main');

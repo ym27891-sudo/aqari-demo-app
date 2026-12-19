@@ -3974,27 +3974,17 @@ window.addEventListener('load', () => {
     } catch (_) {}
 
     function updateRadarBadgeUI() {
-        let btn = document.getElementById('firestoreRadarHeaderBtn');
-        if (!btn && window.currentUserRole === 'admin') {
-            const bell = document.getElementById('notifBellBtn');
-            if (bell && bell.parentElement) {
-                btn = document.createElement('button');
-                btn.id = 'firestoreRadarHeaderBtn';
-                btn.type = 'button';
-                btn.onclick = () => window.openFirestoreRadarModal();
-                btn.className = 'erp-nav-btn bg-emerald-50 text-emerald-700 border-emerald-200 font-black text-[11px] px-2.5 h-9 rounded-xl flex items-center gap-1';
-                btn.title = 'رادار كشف استهلاك قراءات الفايربيز بالجدول';
-                bell.parentElement.insertBefore(btn, bell);
-            }
+        /* عداد القراءات اتشال من هيدر الشاشات (طلب يوسف ١٩/١٢): بقى جوه لوحة تحكم الصيانة بس،
+           في تاب «القراءات». مفيش أي زرار بيتعمل في الهيدر هنا خلاص — بنحدّث أرقام اللوحة لو مفتوحة. */
+        const cell = document.getElementById('spReadsTotal');
+        if (cell) {
+            const r = window._firestoreRadar || {};
+            cell.textContent = String(r.totalReads || 0);
+            const saved = document.getElementById('spReadsSaved');
+            if (saved) saved.textContent = String(r.savedReads || 0);
         }
-        if (btn) {
-            btn.style.display = window.currentUserRole === 'admin' ? 'inline-flex' : 'none';
-            const tot = window.firestoreReadStats.totalDocsRead;
-            btn.innerHTML = `📡 <span class="eng-num">${tot}</span> قراءة`;
-            if (tot > 500) {
-                btn.className = 'erp-nav-btn bg-rose-50 text-rose-700 border-rose-300 font-black text-[11px] px-2.5 h-9 rounded-xl flex items-center gap-1 animate-pulse';
-            }
-        }
+        const sess = document.getElementById('spReadsSession');
+        if (sess) sess.textContent = String((window.firestoreReadStats && window.firestoreReadStats.totalDocsRead) || 0);
     }
 
    window.openFirestoreRadarModal = () => {
