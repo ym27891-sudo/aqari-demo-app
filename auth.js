@@ -389,13 +389,13 @@ const __handleAuthState = async (user) => {
         _applyMapButtons(); // الصلاحيات اتحمّلت دلوقتي: نعيد قرار أزرار الخريطة بعد تحميل الرتب
         if (window.__aqariStep) window.__aqariStep('permissions', window.currentUserRole);
         /* سجل الأخطاء الفنية: للأدمن بس، بيفتح نفس شاشة سجل الأخطاء الموجودة (قراءة). */
+        /* لوحة تحكم الصيانة: للأدمن بس، ومدخلها بقى في كارت البروفايل (مش في هيدر الشاشات).
+           بتفتح نفس اللوحة اللي كانت بتفتح من زرار سجل الأخطاء، وبتقف على تاب سجل الأخطاء. */
         try {
-            var teb = document.getElementById('techErrBtn');
-            if (teb) { if (window.currentUserRole === 'admin') teb.classList.remove('hidden'); else teb.classList.add('hidden'); }
             /* FIX: support_screen.js مابيعملش export لـ showSupportScreen، بيعرّفها على window بس،
                فالشرط القديم (m.showSupportScreen) كان دايمًا false والزرار مكنش بيفتح أي حاجة
                من غير أي خطأ في الكونسول. بنستخدم اللي على window وبنفتح تاب سجل الأخطاء مباشرة. */
-            window.openTechErrors = function () {
+            window.openMaintPanel = function () {
                 import('./support_screen.js?v=' + encodeURIComponent(window.__AQARI_BUILD || '1')).then(function (m) {
                     var fn = window.showSupportScreen || (m && m.showSupportScreen);
                     if (typeof fn !== 'function') {
@@ -405,9 +405,8 @@ const __handleAuthState = async (user) => {
                     }
                     Promise.resolve(fn(auth.currentUser, { admin: true })).then(function () {
                         var box = document.getElementById('supportScreen');
-                        if (!box) { if (window.__aqariLog) window.__aqariLog('TECH_ERRORS_NO_OVERLAY', { msg: 'الشاشة مافتتحتش', step: 'tech-errors' }); if (window.showToast) window.showToast('سجل الأخطاء مافتحش', 'error'); return; }
-                        var tab = document.querySelector('#supportScreen .sp-tab[data-t="err"]');
-                        if (tab) tab.click();
+                        if (!box) { if (window.__aqariLog) window.__aqariLog('TECH_ERRORS_NO_OVERLAY', { msg: 'الشاشة مافتتحتش', step: 'tech-errors' }); if (window.showToast) window.showToast('لوحة الصيانة مافتحتش', 'error'); return; }
+                        /* بقت لوحة كاملة مش زرار سجل أخطاء: بتفتح على تاب المميزات زي ما هي، والتابات كلها جواه */
                     }).catch(function (e) {
                         if (window.__aqariLog) window.__aqariLog('TECH_ERRORS_OPEN_FAILED', { msg: String((e && e.message) || e), step: 'tech-errors' });
                     });
@@ -415,6 +414,7 @@ const __handleAuthState = async (user) => {
                     if (window.__aqariLog) window.__aqariLog('TECH_ERRORS_IMPORT_FAILED', { msg: String((e && e.message) || e), step: 'tech-errors' });
                 });
             };
+            window.openTechErrors = window.openMaintPanel; /* اسم قديم، محتفظ به لأي كود لسه بينده عليه */
         } catch (e) {}
 
         if(typeof initAppListeners === 'function') void initAppListeners();
