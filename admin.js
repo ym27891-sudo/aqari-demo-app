@@ -1481,6 +1481,9 @@ window.openAgentDashboard = (argId, argName) => {
         // 💡 الحل السحري: رفعنا مستوى الـ z-index برمجياً عشان تظهر فوق شاشة التيمات
         modal.style.zIndex = '10600'; 
         modal.style.display = 'flex';
+        /* لوحة تحكم الصيانة: مدخلها في كارت البروفايل، للأدمن بس. */
+        const maintEntryBtn = document.getElementById('maintPanelEntryBtn');
+        if (maintEntryBtn) maintEntryBtn.style.display = (window.currentUserRole === 'admin') ? 'inline-flex' : 'none';
         
         if(document.getElementById('agentDashNameVIP')) document.getElementById('agentDashNameVIP').innerText = window.currentDashboardAgentVIP;
         
