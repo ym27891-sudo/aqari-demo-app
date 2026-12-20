@@ -19,20 +19,60 @@
   <p class="small" id="detail"></p>
 </div>
 <script>
-/* 2026-12-16  repair.html
-   Standalone purge page. It exists because the repair cannot run from index.html: Firestore keeps its
-   IndexedDB connection open for the life of the app page, and indexedDB.deleteDatabase fires `blocked`
-   while any connection is open - so on a page that renders, the delete never happens. This page loads
-   no app module and opens no database except to count and then delete it.
-   It signs the user out: firebaseLocalStorageDb is where Firebase keeps the session. */
+/* 2026-12-20  repair.html — النسخة التجريبية
+   صفحة إصلاح مستقلة للديمو. بتشتغل من غير أي موديول من التطبيق، وبتفتح قاعدة
+   البيانات بس عشان تعدّها وبعدين تمسحها.
+
+   قاعدة الأمان: الديمو والتطبيق الحقيقي على نفس الدومين، وبيتشاركوا نفس مساحة
+   التخزين في المتصفح. فالصفحة دي بتمسح بيانات الديمو بس:
+   - قواعد IndexedDB اللي اسمها بيخص مشروع aqari-demo-1e387.
+   - مفاتيح التخزين اللي بتبدأ بـ aqari_demo1e387:: وبوابة الديمو في Firebase.
+   ومبتلمسش firebaseLocalStorageDb ولا firebase-heartbeat-database كقاعدة كاملة،
+   عشان جلسة التطبيق الحقيقي وجلسة الديمو الاتنين ساكنين في نفس القاعدة.
+   سجل دخول الديمو بيتشال مفتاح بمفتاح، وبس.
+
+   في وضع الاختبار (?fixture=1) الصفحة مبتعملش حاجة لوحدها، وبتسيّب الأدوات
+   على window.__demoRepair عشان fixture تانية تناديها على كاش صناعي. */
 (function () {
+  var STORAGE_PREFIX = 'aqari_demo1e387::';
+  var FS_PREFIX = 'firestore/[DEFAULT]/aqari-demo-1e387';
+  var FIXED_DBS = [FS_PREFIX + '/main'];
+  var LOG_KEY = STORAGE_PREFIX + 'aqari_boot_log_v1';
+  var FIXTURE = false;
+  try { FIXTURE = new URLSearchParams(location.search).get('fixture') === '1'; } catch (e) {}
+
+  function demoRepairPlan(dbs, lsKeys, demoApiKey) {
+    var dbNames = FIXED_DBS.slice();
+    var enumerable = Array.isArray(dbs);
+    if (enumerable) {
+      dbs.forEach(function (d) {
+        if (!d || !d.name) return;
+        if (d.name.indexOf(FS_PREFIX) === 0 && dbNames.indexOf(d.name) === -1) dbNames.push(d.name);
+      });
+    }
+    var lsRemove = [];
+    (lsKeys || []).forEach(function (k) {
+      if (typeof k !== 'string') return;
+      if (k.indexOf(STORAGE_PREFIX) === 0) { lsRemove.push(k); return; }
+      if (demoApiKey && k.indexOf('firebase:authUser:' + demoApiKey) === 0) { lsRemove.push(k); return; }
+      if (k.indexOf('firebase:host:aqari-demo-1e387') === 0) lsRemove.push(k);
+    });
+    return {
+      dbNames: dbNames,
+      lsRemove: lsRemove,
+      authDbName: demoApiKey ? 'firebaseLocalStorageDb' : null,
+      authKeyMatch: demoApiKey ? String(demoApiKey) : null,
+      enumerated: enumerable
+    };
+  }
+
   var msgEl = document.getElementById('msg');
   var detEl = document.getElementById('detail');
-  var LOG_KEY = 'aqari_boot_log_v1';
   function say(t) { try { msgEl.textContent = t; } catch (e) {} }
   function log(kind, m, extra) {
     try {
-      var a = []; try { a = JSON.parse(localStorage.getItem(LOG_KEY) || '[]') || []; } catch (e) { a = []; }
+      var a = [];
+      try { a = JSON.parse(localStorage.getItem(LOG_KEY) || '[]') || []; } catch (e) { a = []; }
       a.push({ t: new Date().toISOString(), kind: String(kind).slice(0, 40), page: 'repair.html', build: '', step: 'repair', msg: String(m || '').slice(0, 300), extra: extra || null, sent: false });
       localStorage.setItem(LOG_KEY, JSON.stringify(a.slice(-30)));
     } catch (e) {}
@@ -47,62 +87,50 @@
       r.onblocked = function () { if (!done) { done = true; clearTimeout(t); res('blocked'); } };
     });
   }
-  function inventory(cap) {
-    cap = cap || 4000;
-    return new Promise(function (resolve) {
-      var out = [];
-      var go = function (names) {
-        var i = 0;
-        var next = function () {
-          if (i >= names.length) return resolve(out);
-          var name = names[i++], settled = false, t0 = Date.now();
-          var finish = function (row) { if (settled) return; settled = true; out.push(row); next(); };
-          var t = setTimeout(function () { finish({ name: name, records: null, note: 'open timeout' }); }, 3000);
-          try {
-            var req = indexedDB.open(name);
-            req.onerror = function () { clearTimeout(t); finish({ name: name, records: null, error: true }); };
-            req.onblocked = function () { clearTimeout(t); finish({ name: name, records: null, blocked: true }); };
-            req.onsuccess = function () {
-              var db = req.result, stores = Array.prototype.slice.call(db.objectStoreNames || []);
-              if (!stores.length) { clearTimeout(t); db.close(); return finish({ name: name, stores: 0, records: 0 }); }
-              var total = 0, left = stores.length;
-              stores.forEach(function (s) {
-                try {
-                  var c = db.transaction(s, 'readonly').objectStore(s).count();
-                  c.onsuccess = function () { total += (c.result || 0); if (--left === 0) { clearTimeout(t); db.close(); finish({ name: name, stores: stores.length, records: total, capped: total > cap, ms: Date.now() - t0 }); } };
-                  c.onerror = function () { if (--left === 0) { clearTimeout(t); db.close(); finish({ name: name, stores: stores.length, records: total, partial: true }); } };
-                } catch (e) { if (--left === 0) { clearTimeout(t); db.close(); finish({ name: name, stores: stores.length, records: total, partial: true }); } }
-              });
-            };
-          } catch (e) { clearTimeout(t); finish({ name: name, records: null, error: true }); }
-        };
-        next();
+  /* بيمسح سجل دخول الديمو من قاعدة Firebase المشتركة، وبيسيب سجل التطبيق الحقيقي. */
+  function delDemoAuthRecord(dbName, apiKey) {
+    return new Promise(function (res) {
+      var q;
+      try { q = indexedDB.open(dbName); } catch (e) { return res('error'); }
+      q.onerror = function () { res('error'); };
+      q.onsuccess = function () {
+        var db = q.result;
+        try {
+          if (!db.objectStoreNames.contains('firebaseLocalStorage')) { db.close(); return res('missing'); }
+          var tx = db.transaction('firebaseLocalStorage', 'readwrite');
+          var store = tx.objectStore('firebaseLocalStorage');
+          var cur = store.openCursor();
+          cur.onsuccess = function () {
+            var c = cur.result;
+            if (!c) return;
+            if (String(c.key).indexOf(apiKey) !== -1) { try { store.delete(c.key); } catch (e) {} }
+            c.continue();
+          };
+          tx.oncomplete = function () { try { db.close(); } catch (e) {} res('ok'); };
+          tx.onerror = function () { try { db.close(); } catch (e) {} res('error'); };
+        } catch (e) { try { db.close(); } catch (_) {} res('error'); }
       };
-      try {
-        if (indexedDB.databases) indexedDB.databases().then(function (l) { go((l || []).map(function (d) { return d && d.name; }).filter(function (n) { return n && (/^firestore/i.test(n) || /^firebase/i.test(n)); })); }).catch(function () { resolve([]); });
-        else resolve([]);
-      } catch (e) { resolve([]); }
     });
   }
+  /* مفتاح مشروع الديمو. مكتوب هنا لأنه أصلاً في firebase-config.js اللي المتصفح
+     بينزّله، والصفحة دي لازم تعرف تميّز سجل دخول الديمو جوه قاعدة Firebase المشتركة. */
+  var DEMO_API_KEY = 'AIzaSyAItZHPEWJGSvIWrVejIsbkFnRX-N9fw_k';
+  function demoKey() {
+    try {
+      var c = window.firebaseConfig || (window.__aqariFirebaseConfig || null);
+      if (c && c.apiKey) return String(c.apiKey);
+    } catch (e) {}
+    return DEMO_API_KEY;
+  }
 
-  (async function () {
-    log('REPAIR_START', 'إصلاح بيانات المتصفح من صفحة مستقلة');
-    if (navigator.onLine === false) {
-      log('REPAIR_REFUSED_OFFLINE', 'الإصلاح اتوقف: مفيش نت');
-      say('النت واقف دلوقتي. الإصلاح بيمسح نسخة البيانات المحلية، ولو فيه حاجة لسه ما اترفعتش هتضيع. وصّل النت وافتح الرابط تاني.');
-      return;
-    }
-    /* One tap, because this is destructive and a stray open of a link must not wipe a device. It names
-       both consequences: the sign-out and the dropped local copy. */
-    var go = false;   /* fails closed: a page whose whole job is destroying data must not proceed on an error */
-    try { go = confirm('الإصلاح هيمسح البيانات المحفوظة على الجهاز ده ويسجّلك خروج (هتدخل بحسابك تاني). بيانات السيرفر ما بتتأثرش.\n\nلو كنت عدّلت حاجة والنت كان واقف، اعمل التعديل تاني بعد ما يفتح. تكمل؟'); } catch (e) { go = false; }
-    if (!go) { say('اتلغى. مفيش حاجة اتغيرت.'); log('REPAIR_CANCELLED', 'المستخدم لغى الإصلاح'); return; }
+  async function run() {
     say('بنعدّ التخزين المحلي…');
-    var inv = [];
-    try { inv = await inventory(4000); } catch (e) {}
-    var total = 0; inv.forEach(function (r) { total += (r.records || 0); });
-    if (inv.length) log('REPAIR_IDB_INVENTORY', 'قبل الحذف: ' + inv.length + ' قاعدة، ' + total + ' سجل — ' + inv.map(function (r) { return (r.name || '?') + '=' + (r.records == null ? '?' : r.records) + (r.capped ? '(فوق السقف)' : ''); }).join(' | '), inv);
-    try { detEl.textContent = inv.map(function (r) { return (r.name || '?') + ' = ' + (r.records == null ? '?' : r.records); }).join('  ·  '); } catch (e) {}
+    var dbs = null;
+    try { if (indexedDB.databases) dbs = await indexedDB.databases(); } catch (e) { dbs = null; }
+    var key = demoKey();
+    var plan = demoRepairPlan(dbs, (function () { try { return Object.keys(localStorage); } catch (e) { return []; } })(), key);
+    try { detEl.textContent = plan.dbNames.join('  ·  '); } catch (e) {}
+    log('REPAIR_IDB_INVENTORY', 'ديمو: ' + plan.dbNames.length + ' قاعدة — ' + plan.dbNames.join(' | '));
 
     say('بنمسح كاش التطبيق…');
     var cachesCleared = 0;
@@ -110,37 +138,47 @@
     try { if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) { var rs = await navigator.serviceWorker.getRegistrations(); for (var j = 0; j < rs.length; j++) { try { await rs[j].unregister(); } catch (e) {} } } } catch (e) {}
     log('REPAIR_CACHES_CLEARED', 'كاش التطبيق: ' + cachesCleared + ' مخزن، وإلغاء تسجيل الـservice worker');
 
-    say('بنمسح قاعدة البيانات المحلية…');
-    var names = ['firebaseLocalStorageDb', 'firebase-heartbeat-database'];
-    try { if (indexedDB.databases) { var all = await indexedDB.databases(); (all || []).forEach(function (d) { if (d && d.name && (d.name.indexOf('firebase') === 0 || d.name.indexOf('firestore') === 0) && names.indexOf(d.name) === -1) names.push(d.name); }); } } catch (e) {}
+    say('بنمسح قاعدة بيانات الديمو…');
     var blocked = '';
-    for (var k = 0; k < names.length; k++) {
-      var r = await delDb(names[k]);
-      if ((r === 'blocked' || r === 'pending') && !blocked) blocked = names[k];
+    var results = [];
+    for (var k = 0; k < plan.dbNames.length; k++) {
+      var r = await delDb(plan.dbNames[k]);
+      results.push(plan.dbNames[k] + '=' + r);
+      if ((r === 'blocked' || r === 'pending') && !blocked) blocked = plan.dbNames[k];
     }
     if (blocked) {
       log('IDB_DELETE_BLOCKED', 'الحذف معلّق: ' + blocked);
       say('فيه تاب أو نافذة تانية من الموقع مفتوحة وبتمنع المسح. اقفل كل تابات الموقع (ما عدا دي) واضغط تحديث على الصفحة دي.');
-      return;
+      return { ok: false, blocked: blocked, results: results, plan: plan };
     }
-    log('REPAIR_IDB_DELETED', 'اتمسحت ' + names.length + ' قاعدة محلية');
+    log('REPAIR_IDB_DELETED', 'اتمسحت ' + plan.dbNames.length + ' قاعدة: ' + results.join(' | '));
+
+    var auth = 'skipped';
+    if (plan.authDbName && plan.authKeyMatch) auth = await delDemoAuthRecord(plan.authDbName, plan.authKeyMatch);
+    log('REPAIR_AUTH_CLEARED', 'سجل دخول الديمو: ' + auth);
 
     say('بنمسح المفاتيح القديمة…');
     var removed = 0;
     try {
-      Object.keys(localStorage).forEach(function (key) {
-        if (key === LOG_KEY) return;
-        if (key.indexOf('aqari') === 0 || key.indexOf('realstate') === 0 || key.indexOf('firebase') === 0) { try { localStorage.removeItem(key); removed++; } catch (e) {} }
-      });
-      Object.keys(sessionStorage).forEach(function (key) {
-        if (key.indexOf('aqari') === 0 || key.indexOf('realstate') === 0 || key.indexOf('firebase') === 0) { try { sessionStorage.removeItem(key); } catch (e) {} }
-      });
+      plan.lsRemove.forEach(function (k2) { try { localStorage.removeItem(k2); removed++; } catch (e) {} });
+      plan.lsRemove.forEach(function (k2) { try { sessionStorage.removeItem(k2); } catch (e) {} });
     } catch (e) {}
-    log('REPAIR_LS_CLEARED', 'اتمسح ' + removed + ' مفتاح محلي');
+    log('REPAIR_LS_CLEARED', 'اتمسح ' + removed + ' مفتاح خاص بالديمو');
+
     say('تم الإصلاح. جاري فتح البرنامج من جديد…');
     log('REPAIR_DONE', 'تم الإصلاح، جاري إعادة التوجيه للبرنامج');
-    setTimeout(function () { try { location.replace('index.html?fixed=' + Date.now()); } catch (e) { location.href = 'index.html'; } }, 900);
-  })();
+    if (!FIXTURE) setTimeout(function () { try { location.replace('index.html?fixed=' + Date.now()); } catch (e) { location.href = 'index.html'; } }, 900);
+    return { ok: true, blocked: '', results: results, plan: plan, auth: auth, removed: removed };
+  }
+
+  window.__demoRepair = {
+    plan: demoRepairPlan,
+    run: run,
+    prefixes: { storage: STORAGE_PREFIX, firestore: FS_PREFIX, fixed: FIXED_DBS.slice(), logKey: LOG_KEY },
+    ready: true
+  };
+
+  if (!FIXTURE) { try { run(); } catch (e) { say('حصل خطأ غير متوقع. اضغط تحديث وجرب تاني.'); } }
 })();
 </script>
 </body>

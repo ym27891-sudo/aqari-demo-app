@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
+<script src="demo-cache-purge.js"></script>
 <script>
 /* تنظيف لمرة واحدة (2026-12-15): الديمو والتطبيق الحقيقي على نفس الدومين، وكانوا بيتشاركوا
    نفس مفاتيح التخزين، فالديمو قرا كاش التطبيق الحقيقي (أرقام الشركة) والعكس.
@@ -361,7 +362,27 @@
 </script>
 <script>
 /* حارس التحديث التلقائي: كل نشر جديد له رقم نسخة في version.json. لو الصفحة المفتوحة أقدم، بتتحدث لوحدها مرة واحدة عند الفتح (بدون مسح كاش)، ولو الصفحة مفتوحة من فترة بتظهر شريط تحديث. */
-window.__AQARI_BUILD = 'af8e0a7';
+window.__AQARI_BUILD = '5b6d58d';
+/* ===== تحميل مسبق لموديولات التطبيق =====
+   الموديولات كانت بتتحمّل بعد ما المتصفح يخلص يقرا الصفحة كلها (خط ٢٠٨٨ تقريبًا)، وقياس
+   الإقلاع على الديمو ورّى إنها بتبدأ بعد ٣ ثواني من أول بايت. السطور دي بتخلي المتصفح يبدأ
+   يجيب نفس الملفات بنفس رقم البناء من أول الصفحة، فالمسار الحرج بيوصل أسرع من غير ما
+   يتغير أي سلوك: نفس الملفات، نفس الترتيب، ونفس أرقام البناء. */
+(function () {
+    if (window.__AQARI_PORTAL) return;
+    var B = window.__AQARI_BUILD || '1';
+    try {
+        ['https://www.gstatic.com'].forEach(function (h) {
+            var c = document.createElement('link'); c.rel = 'preconnect'; c.href = h; c.crossOrigin = 'anonymous'; document.head.appendChild(c);
+        });
+        ['auth.js', 'admin.js', 'finance.js', 'features.js', 'inventory.js', 'reports.js', 'plans_guard.js', 'building_import.js', 'brokers.js'].forEach(function (f) {
+            var l = document.createElement('link');
+            l.rel = 'modulepreload';
+            l.href = f + '?v=' + encodeURIComponent(B);
+            document.head.appendChild(l);
+        });
+    } catch (e) {}
+})();
 (function () {
     var B = window.__AQARI_BUILD, K = 'aqari_demo1e387::aqari_build_reload', last = Date.now();
     /* تحديث تلقائي بس والصفحة زي ما هي: أول لمسة أو أول حرف من المستخدم بتلغي الريلود التلقائي
@@ -1729,8 +1750,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.__aqLibWarm = function () {
             ['xlsx', 'chart', 'html2pdf'].forEach(function (n) { window.__aqLib(n).catch(function () {}); });
         };
-        if (document.readyState === 'complete') setTimeout(window.__aqLibWarm, 200);
-        else window.addEventListener('load', function () { setTimeout(window.__aqLibWarm, 200); });
+        /* المكتبات التقيلة (إكسيل ٢٠١ ك.ب + PDF ١٩٢ ك.ب + رسوم ٦٢ ك.ب) كانت بتبدأ تحميل
+           مع حدث load، أي في عز مرحلة الدخول والقراءة، فبتاكل من عرض النت في أحرج لحظة.
+           دلوقتي بنستنى لحد ما أول بيانات الوحدات توصل (أو ١٥ ثانية كحد أقصى) وبعدين نحمّلها
+           في وقت الفراغ. التحميل عند الطلب زي ما هو: أي تقرير بيفتح المكتبة فورًا لو محتاجها. */
+        function __aqLibWarmLater() {
+            (window.requestIdleCallback || function (f) { setTimeout(f, 1200); })(function () { setTimeout(window.__aqLibWarm, 600); }, { timeout: 4000 });
+        }
+        (function waitForData() {
+            var start = Date.now();
+            var iv = setInterval(function () {
+                var hasData = (window.dataStore && window.dataStore.length > 0) || document.querySelectorAll('#propertiesList tr.erp-unit-row').length > 0;
+                if (hasData || Date.now() - start > 15000) { clearInterval(iv); __aqLibWarmLater(); }
+            }, 250);
+        })();
     })();
     </script>
 
@@ -1738,7 +1771,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=af8e0a7">
+<link rel="stylesheet" href="style.css?v=5b6d58d">
 <style>
    /* تحسين جودة الخطوط والقراءة + خلفية لايت مود دافئة ومريحة للعين */
     body { 
@@ -2059,27 +2092,27 @@ document.addEventListener('DOMContentLoaded', async () => {
         display: inline-block !important;
     }
 </style>
-    <script src="excel_style.js?v=af8e0a7"></script>
-    <script src="state.js?v=af8e0a7"></script>
+    <script src="excel_style.js?v=5b6d58d"></script>
+    <script src="state.js?v=5b6d58d"></script>
     <script>
     /* بوابة العميل: ui.js مايتحمّلش على مسار الكشف. هو اللي بيشغّل مؤقّت كل 3 ثواني
        (بيقرا getComputedStyle للّودر = layout) وبيحمّل assistant.js و whatsnew.js و user_limit.js.
        الكشف مابيستخدمش أي دالة منّه. بره مسار الكشف بيتحمّل زي ما كان، بنفس ترتيب المستند. */
     if (!window.__AQARI_PORTAL) {
-        document.write('<script src="ui.js?v=af8e0a7"><\/script>');
+        document.write('<script src="ui.js?v=5b6d58d"><\/script>');
     }
     </script>
     
-    <script type="module" src="inventory.js?v=af8e0a7"></script>
+    <script type="module" src="inventory.js?v=5b6d58d"></script>
     
-    <script type="module" src="reports.js?v=af8e0a7"></script>
+    <script type="module" src="reports.js?v=5b6d58d"></script>
     
     
-    <script type="module" src="plans_guard.js?v=af8e0a7"></script>
-    <script type="module" src="building_import.js?v=af8e0a7"></script>
+    <script type="module" src="plans_guard.js?v=5b6d58d"></script>
+    <script type="module" src="building_import.js?v=5b6d58d"></script>
     <script>
 /* تحميل موديولات التطبيق بإصدار البيلد نفسه: قبل كده كانت مثبتة على أرقام ثابتة
-   (auth.js?v=af8e0a7 ...) فالتحديث مكنش بيوصل للمتصفحات اللي عندها نسخة قديمة في الكاش. */
+   (auth.js?v=5b6d58d ...) فالتحديث مكنش بيوصل للمتصفحات اللي عندها نسخة قديمة في الكاش. */
 (function () {
     /* بوابة العميل: مفيش تحميل لموديولات التطبيق. الكشف بيقرأ مستنده لوحده. */
     if (window.__AQARI_PORTAL) return;
@@ -2092,11 +2125,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 })();
 </script>
-    <script type="module" src="brokers.js?v=af8e0a7"></script>
+    <script type="module" src="brokers.js?v=5b6d58d"></script>
 
-<link rel="stylesheet" href="tailwind.css?v=af8e0a7">
-<link rel="stylesheet" href="theme_cool.css?v=af8e0a7">
-<link rel="stylesheet" href="mobile_fix.css?v=af8e0a7">
+<link rel="stylesheet" href="tailwind.css?v=5b6d58d">
+<link rel="stylesheet" href="theme_cool.css?v=5b6d58d">
+<link rel="stylesheet" href="mobile_fix.css?v=5b6d58d">
 </head>
 <!-- تغيير الخلفية للون رصاصي مريح للعين -->
 <body class="bg-[#f8fafc] text-right font-sans text-slate-800">
@@ -5837,8 +5870,8 @@ html:not(.dark):not(.ow) #adminReportModal #reportTableWrap thead th:first-child
     };
 })();
 </script>
-<script src="broker_projection.js?v=af8e0a7"></script>
-    <script src="hr_hook.js?v=af8e0a7"></script>
+<script src="broker_projection.js?v=5b6d58d"></script>
+    <script src="hr_hook.js?v=5b6d58d"></script>
 </body>
 </html>
 
