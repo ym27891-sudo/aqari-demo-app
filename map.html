@@ -5,8 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>مواقع مشاريع الشركة | عقاري اليوم</title>
     
-    <link rel="icon" type="image/png" href="https://img.icons8.com/fluency/512/map.png">
-    <link rel="apple-touch-icon" href="https://img.icons8.com/fluency/512/map.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <link rel="manifest" href="manifest.json">
     
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous" />
     <style>
@@ -171,8 +173,13 @@ body{background-color:#e8e5df !important;color:#25303b !important}
 .leaflet-tooltip.custom-tooltip{color:#25303b !important;border-color:#4f6f8f !important}
 #floating-sales-badge{background:#f1efe9 !important;border-right-color:#4f6f8f !important}
 </style>
+<link rel="stylesheet" href="theme_cool.css?v=5b6d58d">
+<link rel="stylesheet" href="mobile_fix.css?v=5b6d58d">
 </head>
 <body>
+
+    <button type="button" aria-label="رجوع" title="رجوع" onclick="(()=>{const r=document.referrer||'';location.href=(r.indexOf(location.origin)===0&&r.split('#')[0]!==location.href.split('#')[0])?r:'index.html'})()"
+        style="position:fixed;top:12px;right:12px;z-index:2147483000;width:42px;height:42px;border-radius:9999px;display:flex;align-items:center;justify-content:center;background:#fff;color:#1e2a44;font-size:20px;font-weight:900;border:1px solid rgba(30,42,68,.18);box-shadow:0 4px 12px rgba(0,0,0,.18);cursor:pointer">→</button>
 
     <div id="top-bar">
         <div style="display: flex; align-items: center;">
@@ -417,10 +424,16 @@ body{background-color:#e8e5df !important;color:#25303b !important}
         };
 
         // --- 2. دوال مساعدة ومناولة البيانات ---
-        
+
+        /* مفتاح المقارنة بين اسم العمارة في الخريطة واسم المنطقة في الانفنتوري:
+           الاتنين جايين من مصدرين مختلفين، وأحياناً واحد فيهم فيه تطويل (ـ) أو مسافات
+           زيادة، فالمقارنة الحرفية بتفشل والعمارة تطلع من غير وحدات. بنشيل التطويل
+           والمسافات من الطرفين قبل المقارنة. مفيش أي تغيير في الاستعلام ولا في فلتر الحالة. */
+        const areaKey = (v) => String(v == null ? '' : v).replace(/[\u0640\u00A0\s]/g, '');
+
         // دالة الفلترة الأساسية بناءً على الدور
         const getVisibleUnitsForBuilding = (mapB, targetCode = null) => {
-            const sameAreaUnits = inventoryProperties.filter(p => (p.area || '').trim() === (mapB.name || '').trim());
+            const sameAreaUnits = inventoryProperties.filter(p => areaKey(p.area) === areaKey(mapB.name));
             if (targetCode) {
                 return sameAreaUnits.filter(p => p.code === targetCode);
             }
@@ -841,7 +854,7 @@ body{background-color:#e8e5df !important;color:#25303b !important}
             const bName = document.getElementById('form-b-name').value.trim();
             if(!bName) return alert("اكتب اسم العمارة الأول!");
             
-            const bProps = inventoryProperties.filter(p => (p.area || '').trim() === bName);
+            const bProps = inventoryProperties.filter(p => areaKey(p.area) === areaKey(bName));
             const statusMsg = document.getElementById('inv-status-msg');
             
             if(bProps.length === 0) {
@@ -1153,12 +1166,33 @@ body{background-color:#e8e5df !important;color:#25303b !important}
             });
         }
 
+        /* رسالة ظاهرة لو قراءة الوحدات فشلت: خريطة من غير وحدات وساكتة بتبان
+           كأن مفيش وحدات، وده اللي ما ينفعش يحصل. */
+        window.showMapDataError = function (err) {
+            try {
+                if (document.getElementById('mapDataErrorBar')) return;
+                var d = document.createElement('div');
+                d.id = 'mapDataErrorBar';
+                d.setAttribute('role', 'alert');
+                d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483200;background:#b91c1c;color:#fff;padding:10px 14px;font:700 13px/1.6 system-ui,-apple-system,sans-serif;text-align:center;direction:rtl;box-shadow:0 2px 10px rgba(0,0,0,.25)';
+                d.textContent = 'تعذر تحميل الوحدات على الخريطة. اللي ظاهر دلوقتي العمارات بس. جرّب تحديث الصفحة، ولو المشكلة مستمرة كلّم المسؤول.';
+                document.body.appendChild(d);
+            } catch (e) {}
+        };
+
         // هنجيب من السيرفر الشقق المتاحة والمعلقة بس، عشان نوفر استهلاك
-        db.collection('properties').where('status', 'in', ['متاح', 'معلق', 'تم الحجز']).onSnapshot((snap) => {
+        /* الخريطة بتقرأ من النسخة العامة (map_properties) مش من properties:
+           properties فيها بيانات المشترين والتليفونات والعمولات، وقراءتها بقت
+           للمسجلين بس. النسخة دي فيها الحقول اللي الخريطة بترسمها بس. */
+        db.collection('map_properties').where('status', 'in', ['متاح', 'معلق', 'تم الحجز']).onSnapshot((snap) => {
             inventoryProperties = snap.docs.map(d => ({id: d.id, ...d.data()}));
             invDataLoaded = true;
             if(mapDataLoaded) window.renderMarkers();
             tryRedirect();
+        }, (err) => {
+            /* فشل القراءة (صلاحية أو اتصال): بنقولها صريحة بدل خريطة فاضية بسكوت */
+            try { console.error('map units read failed', err); } catch (e) {}
+            window.showMapDataError(err);
         });
 
         db.collection('map_buildings').onSnapshot((snap) => {
@@ -1171,3 +1205,4 @@ body{background-color:#e8e5df !important;color:#25303b !important}
     </script>
 </body>
 </html>
+

@@ -3,7 +3,7 @@
 <head>
 <script>
 /* حارس التحديث التلقائي: كل نشر جديد له رقم نسخة في version.json. لو الصفحة المفتوحة أقدم، بتتحدث لوحدها مرة واحدة عند الفتح (بدون مسح كاش)، ولو الصفحة مفتوحة من فترة بتظهر شريط تحديث. */
-window.__AQARI_BUILD = '12aa284';
+window.__AQARI_BUILD = '5b6d58d';
 (function () {
     var B = window.__AQARI_BUILD, K = 'aqari_demo1e387::aqari_build_reload', last = Date.now();
     function go(nb) { var u = new URL(location.href); u.searchParams.set('_b', nb); u.searchParams.set('_t', Date.now()); location.replace(u.toString()); }
@@ -18,7 +18,7 @@ window.__AQARI_BUILD = '12aa284';
     function check(auto) {
         fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
             if (!j || !j.build) return;
-            var fromUrl = new URL(location.href).searchParams.get('_b'); if (j.build === B || fromUrl === j.build) { try { sessionStorage.removeItem(K); } catch (e) {} return; }
+            var fromUrl = new URL(location.href).searchParams.get('_b'); if (j.build === B) { try { sessionStorage.removeItem(K); } catch (e) {} return; } if (fromUrl === j.build) return;
             var tried = null; try { tried = sessionStorage.getItem(K); } catch (e) {}
             if (auto && !fromUrl && tried !== j.build) { try { sessionStorage.setItem(K, j.build); } catch (e) {} go(j.build); return; }
             banner(j.build);
@@ -29,15 +29,16 @@ window.__AQARI_BUILD = '12aa284';
 })();
 </script>
 <script>
-(function () { var __m = {}; ['firebase-config.js'].forEach(function (f) { var u = new URL('./' + f, document.baseURI).href; __m[u] = u + '?v=12aa284'; }); __m["https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js"] = new URL('./firestore_delta_shim.js', document.baseURI).href + '?v=12aa284'; var im = document.createElement("script"); im.type = "importmap"; im.textContent = JSON.stringify({ imports: __m }); document.currentScript.after(im); })();
+(function () { var __m = {}; ['firebase-config.js'].forEach(function (f) { var u = new URL('./' + f, document.baseURI).href; __m[u] = u + '?v=5b6d58d'; }); __m["https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js"] = new URL('./firestore_delta_shim.js', document.baseURI).href + '?v=5b6d58d'; var im = document.createElement("script"); im.type = "importmap"; im.textContent = JSON.stringify({ imports: __m }); document.currentScript.after(im); })();
 </script>
 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>الإدارة المالية | عقاري اليوم</title>
-    <link rel="icon" type="image/png" href="apple-touch-icon.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+    <link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw" crossorigin="anonymous"></script>
+    <link rel="manifest" href="manifest.json">
     
     <style>
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f1f5f9; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
@@ -117,11 +118,13 @@ window.__AQARI_BUILD = '12aa284';
         #finBooksNav .pill { display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: 11px; font-weight: 800; background: #f1d9a8; }
         @media (max-width: 800px) { #finLayout { flex-direction: column; } #finSide { width: 100%; display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; overflow-y: hidden; align-items: flex-start; border-left: 0; border-bottom: 1px solid #d3cfc6; padding: 6px; } #finSide .tab-btn { width: auto; flex: none; white-space: nowrap; margin: 0; padding: 7px 12px !important; } .tab-btn.active + #finBooksNav { display: flex; flex: none; gap: 6px; margin: 0; padding: 0 6px 0 0; } #finBooksNav .bk-row { flex: none; white-space: nowrap; margin: 0; padding: 6px 10px; } }
     </style>
-    <link rel="stylesheet" href="finance_style.css?v=12aa284">
-<link rel="stylesheet" href="tailwind.css?v=12aa284">
+    <link rel="stylesheet" href="finance_style.css?v=5b6d58d">
+<link rel="stylesheet" href="tailwind.css?v=5b6d58d">
+<link rel="stylesheet" href="theme_cool.css?v=5b6d58d">
+<link rel="stylesheet" href="mobile_fix.css?v=5b6d58d">
 </head>
 <body style="visibility:hidden">
-    <div id="finHeader"><h1><span id="finLogoTile" aria-hidden="true" style="display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:9px;background:#ffffff;box-shadow:0 1px 2px rgba(15,23,42,.10);vertical-align:middle;margin-inline-end:8px;flex:0 0 auto"><img src="icon-192.png" alt="" style="width:26px;height:26px;object-fit:contain;display:block"></span>الإدارة المالية</h1><a href="index.html">الرئيسية</a></div>
+    <div id="finHeader"><h1><span id="finLogoTile" aria-hidden="true" style="display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:9px;background:#ffffff;box-shadow:0 1px 2px rgba(15,23,42,.10);vertical-align:middle;margin-inline-end:8px;flex:0 0 auto"><img src="icon-192.png" alt="" style="width:26px;height:26px;object-fit:contain;display:block"></span>الإدارة المالية</h1><a href="index.html" onclick="return window.__aqariBackHome ? window.__aqariBackHome(event) : true">الرئيسية</a></div>
 
     <div id="finLayout">
     <nav id="finSide">
@@ -547,12 +550,12 @@ window.__AQARI_BUILD = '12aa284';
     </div>
 
     <!-- Scripts -->
-    <script src="excel_style.js?v=12aa284"></script>
-    <script src="payment_methods.js?v=12aa284"></script>
-    <script type="module" src="finance_app.js?v=12aa284"></script>
-    <script type="module" src="finance_books.js?v=12aa284"></script>
-    <script type="module" src="employee_statement.js?v=12aa284"></script>
-    <script type="module" src="tech_errors.js?v=12aa284"></script>
+    <script src="excel_style.js?v=5b6d58d"></script>
+    <script src="payment_methods.js?v=5b6d58d"></script>
+    <script type="module" src="finance_app.js?v=5b6d58d"></script>
+    <script type="module" src="finance_books.js?v=5b6d58d"></script>
+    <script type="module" src="employee_statement.js?v=5b6d58d"></script>
+    <script type="module" src="tech_errors.js?v=5b6d58d"></script>
     <script>
         window.switchFinanceSheet = (sheetId) => {
             document.querySelectorAll('.finance-sheet').forEach(el => {
@@ -565,10 +568,30 @@ window.__AQARI_BUILD = '12aa284';
             closeFilterMenu();
         };
 
+        /* مكتبة الإكسل بتتحمل عند الحاجة بس. قبل كده كانت سكريبت عادي في الهيد،
+           وأي تعطيل من الـ CDN كان بيوقف الصفحة كلها قبل ما تترسم. */
+        var XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+        var XLSX_SRI = 'sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';
+        var xlsxPromise = null;
+        window.loadXLSX = function () {
+            if (window.XLSX) return Promise.resolve(window.XLSX);
+            if (xlsxPromise) return xlsxPromise;
+            xlsxPromise = new Promise(function (resolve, reject) {
+                var s = document.createElement('script');
+                s.src = XLSX_URL; s.integrity = XLSX_SRI; s.crossOrigin = 'anonymous';
+                s.onload = function () { if (window.XLSX) resolve(window.XLSX); else { xlsxPromise = null; reject(new Error('XLSX_EMPTY')); } };
+                s.onerror = function () { xlsxPromise = null; reject(new Error('XLSX_LOAD')); };
+                document.head.appendChild(s);
+            });
+            return xlsxPromise;
+        };
+
         window.exportExcel = (tableId, fileName) => {
             let table = document.getElementById(tableId);
             const fname = fileName + "_" + new Date().toISOString().split('T')[0] + ".xlsx";
-            const legacy = () => {
+            const legacy = async () => {
+                try { await window.loadXLSX(); }
+                catch (e) { alert('تعذر تحميل مكتبة الإكسل. اتأكد من النت وحاول تاني.'); return; }
                 let clone = table.cloneNode(true);
                 clone.querySelectorAll('.filter-icon, .no-print').forEach(el => el.remove());
                 let wb = XLSX.utils.table_to_book(clone, {sheet: "Sheet1"});
@@ -655,8 +678,30 @@ window.__AQARI_BUILD = '12aa284';
             if (menu.style.display === 'flex' && !menu.contains(e.target) && !e.target.closest('.th-content')) { closeFilterMenu(); }
         });
     </script>
+<script id="aqariBackHomeJs">
+/* الرجوع للرئيسية: لو الصفحة دي اتفتحت من الرئيسية، بنرجع بالتاريخ بدل تحميل
+   الرئيسية من الأول - الصفحة بترجع من ال-bfcache فورا بنفس حالتها وجدولها.
+   أي حالة تانية (لينك مباشر، أو جاي من بره) بتكمل باللينك العادي. */
+(function () {
+    window.__aqariBackHome = function (ev) {
+        try {
+            var ref = document.referrer || '';
+            if (!ref) return true;
+            var u = new URL(ref);
+            if (u.origin !== location.origin) return true;
+            if (!/\/index\.html$/.test(u.pathname)) return true;
+            if (history.length < 2) return true;
+            ev.preventDefault();
+            history.back();
+            return false;
+        } catch (e) { return true; }
+    };
+})();
+</script>
 </body>
 </html>
+
+
 
 
 

@@ -28,6 +28,7 @@
        الدور، السعر، والحالة. دي كل الحقول اللي map.html و 6-map.html بيقرواها من
        الوحدة، مفيش غيرها. */
     var MAP_FIELDS = ['code', 'area', 'size', 'floor', 'price', 'status'];
+    var lastSynced = new Map(); // id -> بصمة آخر نسخة اتزامنت (لمنع المزامنة المكررة)
 
     function logErr(e) {
         try { console.error('[broker_projection]', e); } catch (_) { }
@@ -68,6 +69,143 @@
         return !!p && p.status === AVAILABLE && p.isPublishedForBroker === true;
     }
 
+    /* ---- مصالحة عند الفتح (catch-up) ----
+       النسخ العامة بتتحدّث من الدوال الستة اللي تحت، ولو أي مسار تعديل جديد يفلت منهم
+       النسخة تفضل قديمة من غير ما حد ياخد باله. هنا بنقارن updatedAt في النسخة بختم
+       المصدر (statusTimestamp / statusDate / statusDateTime) وبنزامن اللي اتغيّر بس.
+       نفس الحدود بالظبط: مش بننشر غير وحدة status متاح ومعاها isPublishedForBroker،
+       ومش بنوسّع المجموعة المنشورة، والوحدة اللي بقت مبيعة بتتشال زي ما هي. */
+    var CATCHUP_KEY = 'aqari_demo1e387::aqari_broker_catchup_at';
+    var CATCHUP_EVERY_MS = 30 * 60 * 1000;
+
+    function toMs(v) {
+        if (v === null || v === undefined) return 0;
+        if (typeof v === 'number') return v;
+        if (typeof v.toMillis === 'function') { try { return v.toMillis(); } catch (e) { return 0; } }
+        if (typeof v === 'object' && typeof v.seconds === 'number') return v.seconds * 1000;
+        var t = Date.parse(v);
+        return isNaN(t) ? 0 : t;
+    }
+
+    /* ختم آخر تغيير في المصدر. الأولوية لـstatusTimestamp، وبعده statusDate، وبعده statusDateTime. */
+    function srcStamp(p) {
+        var cands = [p && p.statusTimestamp, p && p.statusDate, p && p.statusDateTime];
+        for (var i = 0; i < cands.length; i++) {
+            var t = toMs(cands[i]);
+            if (t) return t;
+        }
+        return 0;
+    }
+
+    async function catchUp() {
+        var m = await mod();
+        var db = (await import('./firebase-config.js')).db;
+        var src = await m.getDocs(m.collection(db, SOURCE));
+        var curMap = await m.getDocs(m.collection(db, MAP_COLLECTION));
+        var curBroker = await m.getDocs(m.collection(db, COLLECTION));
+        var mapAt = new Map(), brokerAt = new Map();
+        curMap.docs.forEach(function (d) { mapAt.set(d.id, toMs((d.data() || {}).updatedAt)); });
+        curBroker.docs.forEach(function (d) { brokerAt.set(d.id, toMs((d.data() || {}).updatedAt)); });
+        var res = { scanned: src.size, wrote: 0, removed: 0, unchanged: 0, ids: [] };
+        var batch = m.writeBatch(db), ops = 0;
+        async function flush() { if (ops > 0) { await batch.commit(); batch = m.writeBatch(db); ops = 0; } }
+        for (var i = 0; i < src.docs.length; i++) {
+            var d = src.docs[i], id = d.id, p = d.data() || {};
+            var stamp = srcStamp(p), pub = shouldPublish(p), on = onMap(p);
+            if (pub) {
+                var bAt = brokerAt.has(id) ? brokerAt.get(id) : -1;
+                if (bAt < stamp) { batch.set(m.doc(db, COLLECTION, id), projectionFrom(p)); ops++; res.wrote++; res.ids.push(id); }
+                else res.unchanged++;
+            } else if (brokerAt.has(id)) {
+                batch.delete(m.doc(db, COLLECTION, id)); ops++; res.removed++;
+            }
+            if (on) {
+                var mAt = mapAt.has(id) ? mapAt.get(id) : -1;
+                if (mAt < stamp) { batch.set(m.doc(db, MAP_COLLECTION, id), mapProjectionFrom(p)); ops++; res.wrote++; res.ids.push(id); }
+                else res.unchanged++;
+            } else if (mapAt.has(id)) {
+                batch.delete(m.doc(db, MAP_COLLECTION, id)); ops++; res.removed++;
+            }
+            if (ops >= 400) await flush();
+        }
+        await flush();
+        return res;
+    }
+
+    function catchUpDue() {
+        try {
+            var last = Number(window.localStorage.getItem(CATCHUP_KEY) || 0);
+            return !last || (Date.now() - last) > CATCHUP_EVERY_MS;
+        } catch (e) { return false; }
+    }
+
+    function maybeCatchUp() {
+        try {
+            if (!canManage()) return;
+            if (!catchUpDue()) return;
+            try { window.localStorage.setItem(CATCHUP_KEY, String(Date.now())); } catch (e) { }
+            catchUp().catch(logErr);
+        } catch (e) { logErr(e); }
+    }
+
+    /* ---- متابعة التغيير اللحظي ----
+       اللف حول الدوال الستة بيفوّت أي مسار تعديل جديد أو أي دالة بتتعاد كتابتها.
+       الأسلم إننا نراقب المخزون نفسه: auth.js بيحدّث window.dataStore مع كل تغيير
+       جاي من السيرفر من أي جهاز، فبنقارن بصمة كل وحدة كل ٣ ثواني ونزامن اللي اتغيّر
+       بس. الكشف صفر قراءات (مقارنة في الذاكرة)، وكل وحدة اتغيّرت بتكلّف قراءة واحدة
+       على وثيقتها + كتابة أو مسح في النسختين. */
+    var WATCH_MS = 3000;
+    var watchSeen = null;
+    var watchQueue = [], watchBusy = false;
+
+    function unitSig(p) {
+        return [p && p.status, p && p.price, p && p.priceAtSale, p && p.paymentPlan,
+                p && p.code, p && p.area, p && p.size, p && p.floor,
+                p && p.officialFloor, p && p.finish, p && p.isPublishedForBroker].join('\u0001');
+    }
+
+    function enqueue(id) { if (watchQueue.indexOf(id) === -1) watchQueue.push(id); }
+
+    async function drainQueue() {
+        if (watchBusy) return;
+        watchBusy = true;
+        try {
+            while (watchQueue.length) {
+                var id = watchQueue.shift();
+                try { await sync(id); } catch (e) { logErr(e); }
+            }
+        } finally { watchBusy = false; }
+    }
+
+    function watchTick() {
+        try {
+            if (!canManage()) return;
+            var arr = Array.isArray(window.dataStore) ? window.dataStore : null;
+            if (!arr) return;
+            var now = new Map();
+            for (var i = 0; i < arr.length; i++) {
+                var p = arr[i];
+                if (!p || !p.id) continue;
+                now.set(p.id, unitSig(p));
+            }
+            if (!watchSeen) { watchSeen = now; return; }
+            var changed = [];
+            now.forEach(function (sig, id) {
+                var prev = watchSeen.get(id);
+                if (prev !== undefined && prev === sig) return;
+                if (lastSynced.get(id) === sig) return;
+                changed.push(id);
+            });
+            watchSeen.forEach(function (sig, id) {
+                if (!now.has(id)) changed.push(id);
+            });
+            watchSeen = now;
+            if (!changed.length) return;
+            changed.forEach(enqueue);
+            drainQueue();
+        } catch (e) { logErr(e); }
+    }
+
     async function mod() {
         return import('https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js');
     }
@@ -84,6 +222,7 @@
                 return 'removed';
             }
             var data = snap.data();
+            lastSynced.set(String(id), unitSig(data));
             if (shouldPublish(data)) await m.setDoc(m.doc(db, COLLECTION, String(id)), projectionFrom(data));
             else await m.deleteDoc(m.doc(db, COLLECTION, String(id)));
             if (onMap(data)) await m.setDoc(m.doc(db, MAP_COLLECTION, String(id)), mapProjectionFrom(data));
@@ -133,7 +272,7 @@
 
     window.brokerProjection = {
         projectionFrom: projectionFrom, mapProjectionFrom: mapProjectionFrom,
-        shouldPublish: shouldPublish, onMap: onMap, sync: sync, rebuild: rebuild,
+        shouldPublish: shouldPublish, onMap: onMap, sync: sync, rebuild: rebuild, catchUp: catchUp, srcStamp: srcStamp, watchTick: watchTick, unitSig: unitSig,
         fields: FIELDS.slice(), mapFields: MAP_FIELDS.slice()
     };
 
@@ -260,4 +399,10 @@
     }
     setInterval(injectRebuildButton, 1500);
     window.addEventListener('load', injectRebuildButton);
+
+    /* المصالحة بتشتغل مرة كل نص ساعة على الأكثر، وللدور اللي معاه صلاحية إدارة البوابة بس،
+       عشان ما تعملش قراءات زيادة لكل موظف بيفتح الصفحة. */
+    setInterval(maybeCatchUp, 6000);
+    setInterval(watchTick, WATCH_MS);
+    window.addEventListener('load', function () { setTimeout(maybeCatchUp, 5000); });
 })();

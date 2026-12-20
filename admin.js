@@ -22,7 +22,8 @@ window.auditActorPick = window.auditActorPick || function () {
 };
 import('./commission_effective.js').catch(() => {});
 import { db, auth } from './firebase-config.js';
-import { collection, addDoc, updateDoc, doc, deleteDoc, serverTimestamp, query, orderBy, limit, onSnapshot, where, writeBatch, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { collection, addDoc, updateDoc, doc, deleteDoc, serverTimestamp, query, orderBy, limit, onSnapshot as __rawOnSnapshot, where, writeBatch, getDocs, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+const onSnapshot = (window.__aqariSnapWrap ? window.__aqariSnapWrap(__rawOnSnapshot, "admin") : __rawOnSnapshot);
 
 // 🧹 مصدر واحد لمسح بقايا البيعة من أي وحدة بتخرج من (تم البيع / تم الحجز): كل مسار بيكتب الحالة لازم يستخدمه.
 // بيرجع قيم عادية بس (مفيش أي sentinel) عشان تتكتب في الفايربيز وتتحط في الذاكرة بنفس الشكل.
@@ -215,7 +216,7 @@ window.togglePaymentPlansModal = () => {
 window.saveCashDiscount = async () => {
     let v = parseFloat(document.getElementById('admin_cash_discount').value) || 0;
     await updateDoc(doc(db, 'settings', 'paymentPlans'), { cashDiscount: v });
-    if(window.addLog) window.addLog(`تعديل خصم الكاش إلى ${v}%`);
+    if(window.addLog) window.addLog(`تعديل خصم الكاش إلى ${v}%`, 'admin');
     alert('تم حفظ نسبة الخصم بنجاح!');
 };
 
@@ -709,7 +710,6 @@ window.ROLE_PERMISSION_MAP = {
     chk_resale_delete: 'canDeleteResale',
     chk_resale_sell: 'canSellResale',
     chk_rep_sales: 'canViewSalesReports',
-    chk_lock_system: 'canLockSystem',
     chk_sales_period: 'canSalesPeriod',
     chk_rep_cancel: 'canViewCancelReports',
     chk_fin_collections: 'canManageCollections',
@@ -728,6 +728,7 @@ window.ROLE_PERMISSION_MAP = {
     chk_hr_teams: 'canManageTeams',
     chk_hr_users: 'canManageUsers',
     chk_hr_records: 'canManageRecords',
+    chk_lv_reception: 'canProxyLeaveReception',
     chk_fin_export: 'canExportFinance',
     chk_fin_settings: 'canManageFinanceSettings',
     chk_fin_pay_methods: 'canManagePaymentMethods',
@@ -959,6 +960,21 @@ window.applyPermissionsToRoleForm = (perms = {}) => {
     // الرتب القديمة اللي اتعملت قبل صلاحية فلتر المدة: تفضل شغالة لحد ما حد يقفلها بنفسه
     const periodChk = document.getElementById('chk_sales_period');
     if (periodChk && perms && perms.canSalesPeriod === undefined) periodChk.checked = true;
+    // صلاحيات الريسيل الأربعة بتتحل هنا بنفس قواعد auth.js بالحرف (نفس السطور اللي بتتحسب بيها
+    // myPermissions وقت الدخول)، فاللي بيشوفه المستخدم في المربع هو اللي شغال فعلاً، والحفظ بيكتب
+    // نفس القيمة من غير ما يقلبها. القيمة الافتراضية للرتبة بتيجي من getDefaultPermissions،
+    // ودي مش بالضرورة اللي auth.js بيحسبها للمفاتيح اللي مش متخزنة.
+    const storedResale = perms || {};
+    const resaleEffective = {
+        chk_resale_view: storedResale.canViewResale !== undefined ? !!storedResale.canViewResale : true,
+        chk_resale_add: !!(storedResale.canAddResale || false),
+        chk_resale_delete: !!(storedResale.canDeleteResale || false),
+        chk_resale_sell: storedResale.canSellResale !== undefined ? !!storedResale.canSellResale : !!(storedResale.canAddResale || false)
+    };
+    Object.keys(resaleEffective).forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.checked = resaleEffective[id];
+    });
 };
 
 window.openEditRole = (roleId) => {
@@ -1012,12 +1028,20 @@ window.createNewRole = async (e) => {
 
     try {
         if (window.currentEditingRoleId) {
-            await updateDoc(doc(db, 'roles', window.currentEditingRoleId), {
+            /* ملف الرتبة ومرآة الصلاحيات في نفس الـ batch: يا الاتنين يتكتبوا يا ولا واحد */
+            /* الاسم القديم بنقراه من المستند نفسه مش من الذاكرة: لو الذاكرة لسه ما اتحملتش،
+               المرآة القديمة كانت هتفضل مكانها وتفضل مختلفة عن الرتبة. */
+            const _oldRoleSnap = await getDoc(doc(db, 'roles', window.currentEditingRoleId));
+            const _oldRoleName = _oldRoleSnap.exists() ? String(_oldRoleSnap.data().name || '') : '';
+            const _updBatch = writeBatch(db);
+            _updBatch.update(doc(db, 'roles', window.currentEditingRoleId), {
                 name: roleName,
                 perms,
                 updatedTime: serverTimestamp()
             });
-            if (window.addLog) window.addLog(`تم تعديل رتبة: ${roleName}`);
+            window.__roleMirrorWrite(_updBatch, roleName, perms, _oldRoleName);
+            await _updBatch.commit();
+            if (window.addLog) window.addLog(`تم تعديل رتبة: ${roleName}`, 'admin');
             alert('✅ تم تحديث الرتبة وتطبيق صلاحياتها بنجاح!');
             window.currentEditingRoleId = null;
             const saveBtn = document.getElementById('saveRoleBtn');
@@ -1027,12 +1051,18 @@ window.createNewRole = async (e) => {
                 saveBtn.classList.add('bg-navy');
             }
         } else {
-            await addDoc(collection(db, 'roles'), {
+            /* معرّف الرتبة بيتولد هنا بنفس نمط باقي الكود، لأن doc(collection(...)) بيرمي خطأ في نسخة الـ SDK دي */
+            const _newRoleId = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+            const _newRoleRef = doc(db, 'roles', _newRoleId);
+            const _newBatch = writeBatch(db);
+            _newBatch.set(_newRoleRef, {
                 name: roleName,
                 perms,
                 time: serverTimestamp()
             });
-            if (window.addLog) window.addLog(`تم إنشاء رتبة جديدة: ${roleName}`);
+            window.__roleMirrorWrite(_newBatch, roleName, perms, null);
+            await _newBatch.commit();
+            if (window.addLog) window.addLog(`تم إنشاء رتبة جديدة: ${roleName}`, 'admin');
             alert('✅ تم حفظ الرتبة واعتماد صلاحياتها بنجاح!');
         }
 
@@ -1052,8 +1082,16 @@ window.deleteRole = async (id, roleName) => {
         return alert("⚠️ لا تملك صلاحية لحذف الرتب.");
     }
     if (confirm(`هل أنت متأكد من حذف رتبة "${roleName}" نهائياً؟`)) {
-        await deleteDoc(doc(db, 'roles', id));
-        if(window.addLog) window.addLog(`تم حذف الرتبة: ${roleName}`);
+        try {
+            /* الرتبة ومرآتها في نفس الـ batch */
+            const _delBatch = writeBatch(db);
+            _delBatch.delete(doc(db, 'roles', id));
+            if (String(roleName || '').trim()) _delBatch.delete(window.__rolePermsRef(roleName));
+            await _delBatch.commit();
+            if(window.addLog) window.addLog(`تم حذف الرتبة: ${roleName}`, 'admin');
+        } catch (err) {
+            alert('❌ الرتبة ما اتحذفتش: ' + err.message);
+        }
     }
 };
 
@@ -1110,7 +1148,7 @@ window.createNewTeam = async (e) => {
     
     try {
         await addDoc(collection(db, 'teams'), { name: name });
-        if(window.addLog) window.addLog(`تم إنشاء فريق جديد: ${name}`);
+        if(window.addLog) window.addLog(`تم إنشاء فريق جديد: ${name}`, 'admin');
         document.getElementById('newTeamNameInput').value = '';
     } catch(err) {
         console.error(err);
@@ -1293,6 +1331,18 @@ window.renderTeamsManagementList = () => {
         fTeams = teamsStore.filter(t => t.id === window.currentUserTeamId);
     }
 
+    /* فلتر الفرق: نفس صندوق البحث في الشاشة (#empSearchBoxFullScreen) بيفلتر الفرق كمان،
+       والمسح بيرجّع القايمة كلها. قبل كده الدالة مكانتش بتقرأ أي قيمة بحث خالص. */
+    const _teamQ = String((document.getElementById('empSearchBoxFullScreen') || {}).value || '').trim().toLowerCase();
+    if (_teamQ) {
+        const _teamsBefore = fTeams.length;
+        fTeams = fTeams.filter(t => String((t && t.name) || '').toLowerCase().indexOf(_teamQ) !== -1);
+        if (fTeams.length === 0) {
+            list.innerHTML = '<div class="p-4 w-full text-center text-slate-500 font-bold bg-slate-100 rounded-xl border border-dashed">مفيش فريق فيه «' + esc(_teamQ) + '» من ' + _teamsBefore + ' فريق.</div>';
+            return;
+        }
+    }
+
     if (typeof fTeams === 'undefined' || !fTeams || fTeams.length === 0) {
         list.innerHTML = '<div class="p-4 w-full text-center text-slate-500 font-bold bg-slate-100 rounded-xl border border-dashed">لا يوجد فرق مسجلة حتى الآن.</div>';
         return;
@@ -1322,7 +1372,7 @@ window.deleteTeam = async (id, teamNameArg) => {
     if (!window.myPermissions.canManageTeams && currentUserRole !== 'admin') return;
     if (confirm(`هل أنت متأكد من حذف فريق "${teamName}"؟`)) {
         await deleteDoc(doc(db, 'teams', id));
-        if(window.addLog) window.addLog(`تم حذف الفريق: ${teamName}`);
+        if(window.addLog) window.addLog(`تم حذف الفريق: ${teamName}`, 'admin');
     }
 };
 // ==========================================
@@ -1481,7 +1531,8 @@ window.openAgentDashboard = (argId, argName) => {
         // 💡 الحل السحري: رفعنا مستوى الـ z-index برمجياً عشان تظهر فوق شاشة التيمات
         modal.style.zIndex = '10600'; 
         modal.style.display = 'flex';
-        /* لوحة تحكم الصيانة: مدخلها في كارت البروفايل، للأدمن بس. */
+
+        /* لوحة تحكم الصيانة: مدخلها بقى هنا في كارت البروفايل، للأدمن بس. اتشال من هيدر الشاشات. */
         const maintEntryBtn = document.getElementById('maintPanelEntryBtn');
         if (maintEntryBtn) maintEntryBtn.style.display = (window.currentUserRole === 'admin') ? 'inline-flex' : 'none';
         
@@ -2098,7 +2149,26 @@ const executeSmartPrint = (targetId) => {
     }, 1000);
 };
 
-window.print = window.printSection = window.printReceipt = () => {
+/* المرجع للطباعة الأصلية قبل أي override: بيستخدمه مسار استمارة الحجز اللي بيعتمد على CSS الصفحة */
+const __aqariNativePrint = window.print.bind(window);
+/* زرار جدول الأقساط: نفس بوابة الصلاحية اللي في features.js printSection (canExportFinance أو أدمن) */
+window.printScheduleTable = () => {
+    if (!(window.myPermissions && window.myPermissions.canExportFinance) && window.currentUserRole !== 'admin') {
+        return alert('عفواً، لا تمتلك صلاحية طباعة التقارير.');
+    }
+    window.print('cgScheduleWrap');
+};
+window.print = window.printSection = window.printReceipt = (targetId) => {
+    /* استمارة الحجز: الكلاس بيخلي CSS الطباعة يخفي كل حاجة إلا الورقة، فالطباعة الأصلية هي الصح */
+    if (document.body && document.body.classList.contains('print-reservation')) {
+        __aqariNativePrint();
+        return;
+    }
+    /* عنصر محدد: نطبع العنصر نفسه لوحده (جدول الشاشة الحالية) */
+    if (typeof targetId === 'string' && targetId && document.getElementById(targetId)) {
+        executeSmartPrint(targetId);
+        return;
+    }
     if (document.getElementById('adminReportModal') && document.getElementById('adminReportModal').style.display !== 'none') {
         executeSmartPrint('adminReportModal');
     } 
@@ -2592,7 +2662,7 @@ window.deleteUserPermanently = async (userId, userNameArg) => {
         
         await deleteDoc(doc(db, 'users', userId));
         
-        if (window.addLog) window.addLog(`تم حذف حساب الموظف ${userName} نهائياً`);
+        if (window.addLog) window.addLog(`تم حذف حساب الموظف ${userName} نهائياً`, 'admin');
         alert('✅ تم مسح الحساب من السيستم بنجاح!');
         
         // تحديث القائمة بعد الحذف
@@ -2779,7 +2849,8 @@ window.startBoardRequestsListener = async () => {
     if (boardRequestsUnsubscribe) boardRequestsUnsubscribe();
     boardRequestsListenerKey = listenerKey;
 
-    const { collection, onSnapshot, query, orderBy, where } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
+    const { collection, onSnapshot: __rawSnapBoard, query, orderBy, where } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
+    const onSnapshot = (window.__aqariSnapWrap ? window.__aqariSnapWrap(__rawSnapBoard, "admin-board") : __rawSnapBoard);
     
     let q;
     if (canManageBoard) {
@@ -3109,7 +3180,21 @@ window.printReservationForm = () => {
     
     document.getElementById('pr_sales_name').innerText = document.getElementById('res_sales_name').value;
 
-    // 2. إعطاء أمر الطباعة (المتصفح سيخفي كل شيء ويطبع الورقة المخفية بفضل الـ CSS)
+    // 2. الطباعة: الكلاس بيخلي CSS يخفي كل حاجة إلا الورقة، والمسح مضمون سواء afterprint اشتغلت أو لأ
+    document.body.classList.add('print-reservation');
+    let __prDone = false;
+    const __prRestore = () => {
+        if (__prDone) return;
+        __prDone = true;
+        document.body.classList.remove('print-reservation');
+        window.removeEventListener('afterprint', __prRestore);
+        window.removeEventListener('focus', __prFocus);
+        clearTimeout(__prFallback);
+    };
+    const __prFocus = () => { setTimeout(__prRestore, 500); };
+    window.addEventListener('afterprint', __prRestore);
+    window.addEventListener('focus', __prFocus);
+    const __prFallback = setTimeout(__prRestore, 15000);
     window.print();
 };
 
@@ -3245,18 +3330,3 @@ window.deleteArchivedGroup = async (key) => {
 
 
 
-// خانة صلاحية: قفل النظام المؤقت (من لوحة الصيانة) — بيقفل النظام على كل الموظفين ما عدا الأدمن، ويتفتح بنفس الزرار
-(function addSystemLockCheck() {
-    const run = () => {
-        const base = document.getElementById('chk_sales_period') || document.getElementById('chk_sales_sell');
-        if (!base || document.getElementById('chk_lock_system')) return;
-        const lab = base.closest('label'); if (!lab) return;
-        const l = document.createElement('label');
-        l.className = lab.className;
-        l.title = 'قفل النظام مؤقتاً: زرار في لوحة الصيانة بيقفل النظام على كل الموظفين ما عدا الأدمن، ونفس الزرار بيفتحه. القفل مؤقت ومش بيمسح أي بيانات';
-        l.innerHTML = '<input type="checkbox" id="chk_lock_system" class="role-chk"> قفل النظام مؤقتاً (من لوحة الصيانة)';
-        lab.after(l);
-    };
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run); else run();
-    setTimeout(run, 1500);
-})();

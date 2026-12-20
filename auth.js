@@ -1,8 +1,23 @@
 // auth.js
 import { db, auth, rtdb } from './firebase-config.js';
-import { collection, onSnapshot, doc, getDoc, getDocFromCache, getDocFromServer, getDocs, getDocsFromServer, setDoc, query, orderBy, limit, where, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { collection, onSnapshot as __rawOnSnapshot, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, setDoc, query, orderBy, limit, where, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+const onSnapshot = (window.__aqariSnapWrap ? window.__aqariSnapWrap(__rawOnSnapshot, "auth") : __rawOnSnapshot);
 import { signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail, RecaptchaVerifier, signInWithPhoneNumber } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { ref, set, onValue, onDisconnect, remove } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js";
+
+/* ===== مرآة صلاحيات الرتب للسيرفر =====
+   السيرفر (Firestore rules) ما يقدرش يقرأ الرتبة من ملف المستخدم لأنه مخزّن بالاسم بس،
+   والرتبة نفسها معرّفها عشوائي. فالمرآة دي مستند لكل رتبة باسمها فيه نفس الـ perms،
+   والقواعد بتقرأ منها. كل كتابة على الرتبة بتحصل في نفس الـ batch مع كتابة المرآة،
+   فمستحيل الاتنين يختلفوا. */
+window.__rolePermsRef = (roleName) => doc(db, 'rolePerms', String(roleName || '').trim());
+window.__roleMirrorWrite = (batch, roleName, perms, oldRoleName) => {
+    const name = String(roleName || '').trim();
+    if (!name) throw new Error('اسم الرتبة فاضي: مينفعش تتكتب مرآة الصلاحيات.');
+    batch.set(window.__rolePermsRef(name), { name: name, perms: perms || {}, time: serverTimestamp() }, { merge: true });
+    const old = String(oldRoleName || '').trim();
+    if (old && old !== name) batch.delete(window.__rolePermsRef(old));
+};
 
 /* ==== حساب فني مش شخص ====
    حساب الصيانة (support) مش موظف: ممنوع يظهر في المرتبات أو العمولات أو أي قايمة أشخاص.
@@ -87,35 +102,80 @@ window.loadPropertiesFromCacheOrFirestore = async (forceRefresh = false) => {
     if (!forceRefresh) {
         const cached = readStorageCache(PROPERTIES_CACHE_KEY);
         if (cached && Array.isArray(cached.data) && isCacheFresh(cached) && propsCacheUsable(cached)) {
-            /* نسخة الجلسة كاش برضه: الهيدر ميعتبرهاش أرقام مؤكدة (updateDashboardPulse) */
-            window.__propsValidated = false;
             window.dataStore = cached.data;
             window.__propsDataTs = Number(cached.timestamp) || 0;
             if (typeof window.renderTable === 'function') window.renderTable();
             if (typeof window.renderTabs === 'function') window.renderTabs();
-            return { source: 'cache', count: window.dataStore.length };
+            /* same rule as the firestore return: a session cache is not the server's word, so it does not
+               clear the bar or reset the ladder - the connection is still unproven. */
+            return { source: 'cache', count: window.dataStore.length, fromCache: true };
         }
     }
 
     try {
         const q = query(collection(db, 'properties'), where('status', 'in', ['متاح', 'معلق', 'تم الحجز']));
-        const snap = await getDocs(q);
+        /* 2026-12-16: this read had no timeout. On a slow backend it never settles, the boot path sits on
+           it, and everything after it in initAppListeners - the properties listener and three more - never
+           attaches. The shell is already on screen by then, so the user sees a live app with an empty
+           table that never fills: a hang, from his chair. Fifteen seconds, then it throws, the caller's
+           catch continues, and the listeners attach. Nothing is assigned to dataStore and nothing is
+           written to the session cache when this throws. */
+        /* 2026-12-19: رقم الجيل وقت بداية القراءة — بنقارن بيه لما القراءة ترجع. */
+        const __gen0 = window.__propsStoreGen || 0;
+        const snap = await withTimeout(getDocs(q), Number(window.__AQARI_READ_TIMEOUT_MS) || 15000, 'properties');
         const availableProps = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         const soldProps = window.dataStore ? window.dataStore.filter(p => p.status === 'تم البيع') : [];
-        window.dataStore = [...availableProps, ...soldProps];
+        const __fc = !!(snap && snap.metadata && snap.metadata.fromCache);
+        /* 2026-12-16: an empty snapshot never replaces a list we already have. A slow channel returns a
+           fromCache snapshot with no documents, and the unconditional assignment here replaced the units
+           on screen with an empty list - counts still painted, table empty. Assign only when the read
+           produced something, or when it came from the server and genuinely returned nothing. */
+        /* 2026-12-19: القراءة بقت في الخلفية، فبين ما ترجع الليستنر ممكن يكون باع وحدة أو ضاف وحدة.
+           الدمج بالـ id بدل الاستبدال: المبيعة بتكسب على نفس الـ id، ولو الليستنر اشتغل أثناء القراءة
+           (الجيل اتغيّر) فاللي في الستور الحالي هو اللي يكسب، عشان مايتكتبش فوق تعديل أحدث. */
+        /* 2026-12-19: رد الكاش ممنوع ياخد حاجة من الشاشة. ضم بس: اللي في الستور يكسب،
+           وأي وحدة جاية من الكاش وليست موجودة بتتضاف. رد السيرفر هو الوحيد اللي ليه يقلّل القايمة. */
+        if (__fc) {
+            if (availableProps.length > 0) {
+                const __byId = new Map();
+                (Array.isArray(window.dataStore) ? window.dataStore : []).forEach((p) => { if (p && p.id) __byId.set(p.id, p); });
+                availableProps.forEach((p) => { if (p && p.id && !__byId.has(p.id)) __byId.set(p.id, p); });
+                window.dataStore = Array.from(__byId.values());
+            }
+        } else {
+            const __byId = new Map();
+            availableProps.forEach((p) => { if (p && p.id) __byId.set(p.id, p); });
+            soldProps.forEach((p) => { if (p && p.id) __byId.set(p.id, p); });
+            if ((window.__propsStoreGen || 0) !== __gen0 && Array.isArray(window.dataStore)) {
+                window.dataStore.forEach((p) => { if (p && p.id) __byId.set(p.id, p); });
+            }
+            window.dataStore = Array.from(__byId.values());
+        }
         window.__propsDataTs = Date.now();
-        /* قراءة السيرفر دي هي اللي بتأكد الأرقام للهيدر */
-        window.__propsValidated = true;
+        /* قراءة السيرفر دي هي اللي بتأكد الأرقام للهيدر — بس بشرط إنها فعلاً من السيرفر.
+           لو النقل واقع، getDocs بترجع snapshot من الكاش (fromCache) غالباً فاضي، ولو علّمنا
+           الفلاج هنا الهيدر يطبع صفر واثق ومسار «…» ثم «؟» في features.js مايشتغلش. */
+        if (!__fc) window.__propsValidated = true;
         /* مينفعش نكتب نسخة جزئية في كاش الجلسة: قراءة رجعت من غير ولا وحدة متاحة/معلقة/محجوزة
            كانت هي اللي بتسمّم الكاش وتخلي الهيدر يفضل صفر على وحدات معروضة. */
-        if (availableProps.length > 0) {
+        /* 2026-12-19: كاش الجلسة بيتكتب من رد السيرفر بس. رد الكاش مكان يكتبش نسخة ناقصة
+           تفضل 15 دقيقة، ومكانش يمسح الكاش كمان. */
+        if (!__fc && availableProps.length > 0) {
             writeStorageCache(PROPERTIES_CACHE_KEY, { data: window.dataStore, timestamp: Date.now() });
-        } else if (readStorageCache(PROPERTIES_CACHE_KEY)) {
+        } else if (!__fc && readStorageCache(PROPERTIES_CACHE_KEY)) {
             try { window.sessionStorage.removeItem(PROPERTIES_CACHE_KEY); } catch (e) {}
         }
         if (typeof window.renderTable === 'function') window.renderTable();
         if (typeof window.renderTabs === 'function') window.renderTabs();
-        return { source: 'firestore', count: window.dataStore.length };
+        /* 2026-12-16 (review): a successful read here may come from the pulse's revalidation or from the
+           force-sync button, not only from the retry. Clear the bar and reset the ladder on every success,
+           so the next real failure starts again at the 15 s attempt instead of giving up immediately. */
+        /* 2026-12-16 (review 2): clear ONLY when the answer came from the server. On a dead channel getDocs
+           resolves out of the local cache in milliseconds, so an unconditional clear here would take the bar
+           down and reset the ladder with the server never having answered - he would be on a stale list with
+           nothing on screen saying so. A cache answer leaves the bar up, because that is what the bar is for. */
+        if (!__fc && typeof window.__aqariSlowClear === 'function') window.__aqariSlowClear();
+        return { source: 'firestore', count: window.dataStore.length, fromCache: __fc };
     } catch (error) {
         console.error('Failed to load properties data:', error);
         throw error;
@@ -134,6 +194,24 @@ window.loadPropertiesFromCacheOrFirestore = async (forceRefresh = false) => {
         try {
             const d = ev && ev.detail;
             if (!d || d.col !== 'properties' || !d.snap || !Array.isArray(d.snap.docs)) return;
+            /* نقبل قراءة قايمة المتاح بس. قراءة قايمة المباع (status in ['تم البيع','تم الحجز'])
+               بتيجي بنفس col وبنفس الحدث، ولو قبلناها بنستبدل dataStore بوحدات المباع بس،
+               فالوحدات المتاحة تختفي من الجدول والشيبس لحد ما الصفحة تتعمل لها reload. */
+            const __k = String(d.key || '');
+            /* الشرط الأول (بوابة): بنكمل بس لو الحدث جاي من قراءة قايمة المتاح ونتيجته فيها وحدات.
+               أي مفتاح تاني — قايمة المباع، قايمة المحذوف، أي شكل لسه محدش شافه — بيرجع من هنا،
+               وكذلك أي نتيجة فاضية. مش بنحاول نعدد الأشكال الممنوعة، بنسمح بواحد بس.
+               الشرط التاني (حزام): لو لسه فيه مستند «تم البيع» في النتيجة، مش قايمة متاح. */
+            if (__k.indexOf('متاح') === -1 || !d.snap.docs.length) return;
+            for (let __i = 0; __i < d.snap.docs.length; __i++) {
+                let __st = '';
+                try {
+                    const __x = d.snap.docs[__i];
+                    const __dd = (typeof __x.data === 'function') ? __x.data() : (__x.data || __x);
+                    __st = String((__dd && __dd.status) || '');
+                } catch (e) { __st = ''; }
+                if (__st === 'تم البيع') return;
+            }
             const availableProps = d.snap.docs.map(x => ({ id: x.id, ...x.data() }));
             const soldProps = Array.isArray(window.dataStore) ? window.dataStore.filter(p => p.status === 'تم البيع') : [];
             const next = [...availableProps, ...soldProps];
@@ -165,14 +243,6 @@ window.forceSyncPropertiesData = async () => {
     }
 };
 
-try {
-    document.addEventListener('visibilitychange', function () {
-        if (!document.hidden && window.__aqariPermsDirty && typeof window.applyPermissionsToUI === 'function') {
-            try { window.applyPermissionsToUI(); } catch (e) {}
-        }
-    });
-} catch (e) {}
-
 window.ensureForceSyncButton = () => {
     if (document.getElementById('forceSyncBtn')) return;
     const target = document.getElementById('appSection') || document.body;
@@ -195,39 +265,14 @@ const __handleAuthState = async (user) => {
         window.__aqariAuthReady = true;
         if (window.__aqariStep) window.__aqariStep('auth-state', 'signed-in');
         
-        let userDoc = null;
-        /* ===== مسار الإقلاع: خلف علم، مقفول افتراضيًا (2026-12-15) =====
-           العلم ON: كاش الأول (فوري) ثم السيرفر في الخلفية، وكل محاولة بسقف بيقفلها.
-           العلم OFF (الافتراضي): نفس السلوك القديم بالحرف — قراءة سيرفر بدون سقف
-           وبعدها كاش، عشان أي قراءة متأخرة تترسم بدل ما الإقلاع يتقفل على سبينر ميت. */
-        const __CACHE_FIRST = (window.__AQARI_CACHE_FIRST === true);
-        let __fromCache = false;
-        if (__CACHE_FIRST) {
-            try {
-                userDoc = await getDocFromCache(doc(db, 'users', user.uid));
-                __fromCache = !!(userDoc && userDoc.exists && userDoc.exists());
-            } catch (e) { __fromCache = false; }
-            if (!__fromCache) {
-                try {
-                    userDoc = await withTimeout(getDocFromServer(doc(db, 'users', user.uid)), 8000, 'users-doc');
-                } catch (e) {
-                    console.warn('Server read of user doc failed, falling back to cache', e);
-                    try { userDoc = await withTimeout(getDoc(doc(db, 'users', user.uid)), 6000, 'users-doc-cache'); } catch (e2) { userDoc = null; }
-                }
-            }
-            if (!userDoc) {
-                if (window.__aqariLog) window.__aqariLog('BOOT_HANG', { msg: 'ملف المستخدم مش موجود لا في الكاش ولا من السيرفر — المحاولة اتقفلت', step: 'user-doc', elapsed: 14000 });
-                if (typeof window.__aqariBootFail === 'function') { window.__aqariBootFail('تعذر قراءة بيانات حسابك. اتأكد من النت وحدّث الصفحة.'); return; }
-                throw new Error('user-doc-unavailable');
-            }
-        } else {
-            try {
-                userDoc = await getDocFromServer(doc(db, 'users', user.uid));
-            } catch (e) {
-                console.warn('Server read of user doc failed, falling back to cache', e);
-                userDoc = await getDoc(doc(db, 'users', user.uid));
-            }
+        let userDoc;
+        try {
+            userDoc = await withTimeout(getDocFromServer(doc(db, 'users', user.uid)), 8000, 'users-doc');
+        } catch (e) {
+            console.warn('Server read of user doc failed, falling back to cache', e);
+            userDoc = await getDoc(doc(db, 'users', user.uid));
         }
+        
         // 💡 الحل الجذري: لو الحساب اتعمل في فايربيز بس الداتابيز رفضته، ننشئ له ملف إجباري برتبة (قيد المراجعة)
         if (!userDoc.exists()) {
             await setDoc(doc(db, 'users', user.uid), { 
@@ -261,26 +306,6 @@ const __handleAuthState = async (user) => {
         }
         window.currentUserTeamId = userDoc.data().teamId || '';
         if (window.__aqariStep) window.__aqariStep('user-doc', window.currentUserRole);
-        /* الكاش كفّل الدخول؛ بنجيب الحقيقة من السيرفر في الخلفية ونطبّق الفرق غير الحسّاس
-           (الاسم والتيم). لو الدور مختلف بنسجله في السجل ومش بنقلبه في نص الجلسة. */
-        if (__fromCache) {
-            setTimeout(() => {
-                try {
-                    getDocFromServer(doc(db, 'users', user.uid)).then((fresh) => {
-                        if (!fresh || !fresh.exists()) return;
-                        const d = fresh.data() || {};
-                        const r = String(d.role || '').trim();
-                        if (r && r.toLowerCase() !== String(window.currentUserRole || '').toLowerCase()) {
-                            if (window.__aqariLog) window.__aqariLog('ROLE_MISMATCH', { msg: 'دور مختلف بين الكاش والسيرفر: ' + r + ' / ' + window.currentUserRole, step: 'user-doc' });
-                        }
-                        const t = d.teamId || '';
-                        if (t !== (window.currentUserTeamId || '')) { window.currentUserTeamId = t; if (typeof window.applyPermissionsToUI === 'function') window.applyPermissionsToUI(); }
-                        const nm = d.name || '';
-                        if (nm && nm !== window.currentUserName) { window.currentUserName = nm; window.loggedInUserName = nm; }
-                    }).catch(() => {});
-                } catch (e) {}
-            }, 1200);
-        }
         window.currentUserName = userDoc.data().name || '';
         window.loggedInUserName = window.currentUserName;
         
@@ -330,6 +355,13 @@ const __handleAuthState = async (user) => {
         if (window.__sessionGuardUnsub) { try { window.__sessionGuardUnsub(); } catch (e) {} }
         window.__sessionGuardUnsub = onSnapshot(doc(db, 'users', user.uid), (snap) => {
             if (snap.metadata.fromCache && !snap.exists()) return;
+            // مؤشر قراءة الإشعارات للحساب: بنبعته لـ features.js من نفس الـ snapshot بدل قراءات إضافية
+            try {
+                const __notifReadAtCloud = snap.exists() ? Number((snap.data() || {}).notifReadAt || 0) : 0;
+                window.__notifCloudReadAt = __notifReadAtCloud;
+                window.__notifCloudReadAtUid = user.uid;
+                if (typeof window.__onNotifCloudRead === 'function') window.__onNotifCloudRead(__notifReadAtCloud, user.uid);
+            } catch (_) {}
             const r = snap.exists() ? String(snap.data().role || 'pending').trim().toLowerCase() : 'deleted';
             if (r === 'blocked' || r === 'pending' || r === 'deleted') {
                 try { window.__sessionGuardUnsub(); } catch (e) {}
@@ -346,10 +378,8 @@ const __handleAuthState = async (user) => {
             const nameModal = document.getElementById('nameSetupModal');
             if(nameModal) nameModal.style.display = 'flex';
         }
-        if (rtdb) { // demo: no Realtime Database in the demo project
-            set(ref(rtdb, 'status/' + user.uid), { email: user.email || user.phoneNumber || 'unknown', online: true });
-            onDisconnect(ref(rtdb, 'status/' + user.uid)).remove();
-        }
+        set(ref(rtdb, 'status/' + user.uid), { email: user.email || user.phoneNumber || 'unknown', online: true });
+        onDisconnect(ref(rtdb, 'status/' + user.uid)).remove();
         
         const loginSec = document.getElementById('loginSection');
         if(loginSec) {
@@ -388,7 +418,6 @@ const __handleAuthState = async (user) => {
         if(typeof window.applyPermissionsToUI === 'function') window.applyPermissionsToUI(); 
         _applyMapButtons(); // الصلاحيات اتحمّلت دلوقتي: نعيد قرار أزرار الخريطة بعد تحميل الرتب
         if (window.__aqariStep) window.__aqariStep('permissions', window.currentUserRole);
-        /* سجل الأخطاء الفنية: للأدمن بس، بيفتح نفس شاشة سجل الأخطاء الموجودة (قراءة). */
         /* لوحة تحكم الصيانة: للأدمن بس، ومدخلها بقى في كارت البروفايل (مش في هيدر الشاشات).
            بتفتح نفس اللوحة اللي كانت بتفتح من زرار سجل الأخطاء، وبتقف على تاب سجل الأخطاء. */
         try {
@@ -449,10 +478,6 @@ onAuthStateChanged(auth, (user) => {
 });
 
 window.applyPermissionsToUI = () => {
-    /* التاب المخفي: مفيش داعي نبني DOM ونحسب صلاحيات كل ~3 ثواني والشاشة مقفولة.
-       بنعلّم إن فيه شغل مستحق وبننفذه مرة واحدة لما التاب يرجع يبان. */
-    if (document.hidden) { window.__aqariPermsDirty = true; return; }
-    window.__aqariPermsDirty = false;
     const basePermissions = {
         canAddProp: false,
         canEditProp: false,
@@ -526,6 +551,51 @@ window.applyPermissionsToUI = () => {
     } else {
         const roleObj = (typeof window.rolesStore !== 'undefined' ? window.rolesStore : []).find(r => r.name === window.currentUserRole);
         const p = roleObj && roleObj.perms ? roleObj.perms : {};
+        /* رتبة اسمها مش موجود في قائمة الرتب (غلطة كتابة، أو رتبة اتشالت من غير ما حد ينقل الموظف):
+           في الحالة دي كل الصلاحيات بتبقى مقفولة والسكوت بيخلّي المستخدم يفتكر النظام باظ.
+           بنقولها على الشاشة بصراحة. */
+        try {
+            /* الرتب اللي التطبيق نفسه بيديها صلاحيات بالكود، مش من ملف الرتبة:
+               admin (كل حاجة) وsales (ثلاث صلاحيات الوسطاء). دول مش «رتبة ضايعة» حتى لو
+               مفيش لهم ملف رتبة، فالشريط الأحمر ما يظهرش ليهم. */
+            const _codeGrantedRoles = ['admin', 'sales', 'support', 'customer', 'client', 'blocked', 'pending'];
+            const _roleName = String(window.currentUserRole || '').trim();
+            const _lower = _roleName.toLowerCase();
+            const _mkBar = function (id, text) {
+                if (document.getElementById(id)) return;
+                const _bar = document.createElement('div');
+                _bar.id = id;
+                _bar.setAttribute('role', 'alert');
+                _bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483600;background:#b91c1c;color:#fff;padding:10px 14px;font:700 13px/1.6 system-ui,-apple-system,sans-serif;text-align:center;direction:rtl;box-shadow:0 2px 10px rgba(0,0,0,.25)';
+                _bar.textContent = text;
+                (document.body || document.documentElement).appendChild(_bar);
+            };
+            if (!roleObj && _roleName && _codeGrantedRoles.indexOf(_lower) === -1) {
+                _mkBar('roleMissingBar', 'رتبتك «' + _roleName + '» مش موجودة في قائمة الرتب، فكل الصلاحيات مقفولة. كلّم المسؤول يظبط رتبتك.');
+            }
+            if (_roleName && _codeGrantedRoles.indexOf(_lower) === -1) {
+                getDoc(doc(db, 'rolePerms', _roleName)).then(function (snap) {
+                    if (!snap.exists()) _mkBar('roleMirrorMissingBar', 'صلاحيات رتبتك «' + _roleName + '» مش متزامنة مع السيرفر، فبعض الأزرار هتترفض. كلّم المسؤول.');
+                }).catch(function () {});
+            }
+        } catch (e) {}
+
+        /* المرآة على السيرفر: لو الرتبة موجودة بس مستند rolePerms مش موجود، القواعد هترفض
+           كل حاجة مقفولة بالصلاحيات من غير ما تقول ليه. بنفحصها مرة واحدة عند الدخول. */
+        try {
+            if (roleObj && window.currentUserRole && window.currentUserRole !== 'admin') {
+                getDoc(doc(db, 'rolePerms', String(window.currentUserRole).trim())).then(function (snap) {
+                    if (snap.exists()) return;
+                    if (document.getElementById('roleMirrorMissingBar')) return;
+                    const _mb = document.createElement('div');
+                    _mb.id = 'roleMirrorMissingBar';
+                    _mb.setAttribute('role', 'alert');
+                    _mb.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483600;background:#b91c1c;color:#fff;padding:10px 14px;font:700 13px/1.6 system-ui,-apple-system,sans-serif;text-align:center;direction:rtl;box-shadow:0 2px 10px rgba(0,0,0,.25)';
+                    _mb.textContent = 'صلاحيات رتبتك «' + window.currentUserRole + '» مش متزامنة مع السيرفر، فبعض الأزرار هتترفض. كلّم المسؤول.';
+                    document.body.appendChild(_mb);
+                }).catch(function () {});
+            }
+        } catch (e) {}
 
         window.myPermissions = {
             ...basePermissions,
@@ -538,8 +608,7 @@ window.applyPermissionsToUI = () => {
             canManagePlans: !!(p.canManagePlans || false),
             canChangeStatus: !!(p.canChangeStatus || false),
             canCancelStatus: !!(p.canCancelStatus || false),
-            /* الافتراضي false: أي رتبة مش متظبطة ما تشوفش الريسيل. */
-            canViewResale: p.canViewResale !== undefined ? !!p.canViewResale : false,
+            canViewResale: p.canViewResale !== undefined ? !!p.canViewResale : true,
             canAddResale: !!(p.canAddResale || false),
             canDeleteResale: !!(p.canDeleteResale || false),
             /* ترحيل عند القراءة، من غير أي كتابة على البيانات:
@@ -734,6 +803,8 @@ window.applyPermissionsToUI = () => {
     document.getElementById('sidebarBtnUndoImport')?.classList.toggle('hidden', window.currentUserRole !== 'admin');
     document.getElementById('btnBulkUpload')?.classList.toggle('hidden', !window.myPermissions.canAddProp);
     if (document.getElementById('adminResaleAdd')) document.getElementById('adminResaleAdd').classList.toggle('hidden', !window.myPermissions.canAddResale);
+    /* أزرار الريسيل (إضافة وحدة + رفع شيت) كانت ظاهرة للكل والفورم بس هو اللي بيتخفي.
+       اللي مش معاه الصلاحية ما يشوفش الزرار أصلاً. */
 
     /* زرار «الريسيل» في الشريط: ما يظهرش للي معاهوش صلاحية رؤية الريسيل */
     (function () {
@@ -761,6 +832,71 @@ window.applyPermissionsToUI = () => {
     if (window.myPermissions.canViewAnalytics && typeof window.renderAnalyticsTab === 'function') window.renderAnalyticsTab();
     if (window.myPermissions.canManageCustomers && typeof window.renderCustomersTab === 'function') window.renderCustomersTab();
 };
+
+/*__AQ_SLOWNET_START__*/
+/* 2026-12-16: the visible half of the properties timeout.
+   A bar that names the state instead of leaving a blank table, and a bounded ladder: two automatic
+   retries (15 s, then 30 s), then nothing but the manual button. The retry re-runs the same function
+   the boot path uses, so it re-does the read and the render - and because the listeners have already
+   attached by the time this bar exists, it never needs to re-attach them. */
+window.__aqariNetRetry = window.__aqariNetRetry || { tries: 0, timer: null, busy: false };
+
+window.__aqariSlowBar = function (show, note) {
+    /* 2026-12-19: الشريط اللي كان بيظهر تحت اتشال بطلب منه — النت عنده تمام ومش عايزه على الشاشة.
+       المحاولات التلقائية واللوج زي ما هما؛ الدالة فاضية بس بتشيل أي عنصر قديم لو موجود،
+       عشان نداءاتها في المسارين (الرد من الكاش والتايم أوت) تفضل شغالة من غير ما ترسم حاجة. */
+    try {
+        var el = document.getElementById('aqariSlowBar');
+        if (el && el.parentNode) el.parentNode.removeChild(el);
+    } catch (e) {}
+};
+
+/* 2026-12-16 (review): the bar and the ladder used to clear only when the RETRY itself succeeded.
+   If the pulse's revalidation or the force-sync button brought the data back, the table filled and the
+   bar stayed up saying "press retry", with tries still at its old value so the next failure gave up on
+   the first attempt. Every successful properties load now clears both, from one place. */
+window.__aqariSlowClear = function () {
+    try {
+        if (typeof window.__aqariSlowBar === 'function') window.__aqariSlowBar(false);
+        var st = window.__aqariNetRetry;
+        if (st) {
+            st.tries = 0;
+            if (st.timer) { try { clearTimeout(st.timer); } catch (e) {} st.timer = null; }
+        }
+    } catch (e) {}
+};
+
+window.__aqariRetryProperties = function (manual) {
+    var st = window.__aqariNetRetry;
+    if (st.busy) return;
+    st.busy = true;
+    try { if (window.__aqariLog) window.__aqariLog('SLOW_NET_RETRY', { msg: manual ? 'محاولة يدوية' : ('محاولة تلقائية ' + ((st.tries || 0) + 1)), step: 'properties' }); } catch (e) {}
+    Promise.resolve(window.loadPropertiesFromCacheOrFirestore(true)).then(function (res) {
+        /* 2026-12-16 (review 2): a fromCache answer resolves in milliseconds on a dead channel. It is not a
+           recovery: it must not remove the bar, must not reset the ladder and must not log SLOW_NET_RECOVERED. */
+        if (res && res.fromCache) return Promise.reject(Object.assign(new Error('cache-only answer'), { code: 'aqari/cacheonly' }));
+        st.busy = false; st.tries = 0;
+        if (st.timer) { try { clearTimeout(st.timer); } catch (e) {} st.timer = null; }
+        window.__aqariSlowBar(false);
+        /* 2026-12-16 (review): loadPropertiesFromCacheOrFirestore renders the table and the tabs, not the
+           header. The pulse may already have given up by now, so a successful retry could hand back the
+           rows and leave zero or stale numbers on top - the exact screenshot he sent at 13:52. */
+        try { if (typeof window.updateDashboardPulse === 'function') window.updateDashboardPulse(); } catch (e) {}
+        try { if (window.__aqariLog) window.__aqariLog('SLOW_NET_RECOVERED', { msg: 'القراءة نجحت والجدول اتملى', step: 'properties' }); } catch (e) {}
+    }).catch(function (err) {
+        st.busy = false;
+        st.tries = (st.tries || 0) + 1;
+        if (st.tries <= 2) {
+            var delay = st.tries === 1 ? 15000 : 30000;
+            window.__aqariSlowBar(true, 'الاتصال بالسيرفر بطيء — بنحاول تاني (' + st.tries + ')');
+            st.timer = setTimeout(function () { window.__aqariRetryProperties(false); }, delay);
+        } else {
+            window.__aqariSlowBar(true, 'الاتصال بالسيرفر بطيء — اضغط إعادة المحاولة');
+            try { if (window.__aqariLog) window.__aqariLog('SLOW_NET_GAVE_UP', { msg: 'وقفنا المحاولات التلقائية بعد ' + st.tries, step: 'properties' }); } catch (e) {}
+        }
+    });
+};
+/*__AQ_SLOWNET_END__*/
 
 async function initAppListeners() {
     if (window.isListenersAttached) return;
@@ -895,7 +1031,36 @@ async function initAppListeners() {
         });
     }
 
-   try { await window.loadPropertiesFromCacheOrFirestore(); } catch (e) { console.error('Properties load failed; attaching remaining listeners anyway', e); }
+   /* 2026-12-19: قراءة الوحدات في الخدمة بقت في الخلفية — البلوك اللي تحت زي ما هو بالحرف،
+      بس ملفوف في async من غير await، فالليستنر بيتربط على طول والقراءة بتخلص بعد كده. */
+   (async () => {
+   try {
+       const __propsBootRes = await window.loadPropertiesFromCacheOrFirestore();
+       /* 2026-12-16 (review 3): on a DEAD channel the boot read does not time out - getDocs answers out of
+          the local cache in milliseconds, the app renders a stale list, and nothing on screen says so. That
+          is the shape his console showed. A cache answer from the network read is named the same way a
+          timeout is: bar up, ladder started, logged. A session-cache answer (source 'cache') is NOT: it is
+          the healthy fast path and the network was never asked, so a bar there would cry wolf on every
+          reload within the 15-minute window. */
+       try {
+           if (__propsBootRes && __propsBootRes.source === 'firestore' && __propsBootRes.fromCache) {
+               if (window.__aqariLog) window.__aqariLog('PROPERTIES_CACHE_ANSWER', { msg: 'قراءة الوحدات رجعت من كاش الجهاز من غير رد من السيرفر — شريط بطء ومحاولات محدودة', step: 'properties' });
+               if (window.__aqariSlowBar) window.__aqariSlowBar(true);
+               if (window.__aqariRetryProperties) window.__aqariRetryProperties(false);
+           }
+       } catch (_) {}
+   } catch (e) {
+       console.error('Properties load failed; attaching remaining listeners anyway', e);
+       /* the catch is what lets the listeners below attach; the bar is only the visible half */
+       try {
+           if (e && e.code === 'aqari/timeout') {
+               if (window.__aqariLog) window.__aqariLog('PROPERTIES_READ_TIMEOUT', { msg: 'قراءة الوحدات خدت أكتر من ' + ((Number(window.__AQARI_READ_TIMEOUT_MS) || 15000) / 1000) + ' ثانية — شريط بطء ومحاولات محدودة', step: 'properties' });
+               if (window.__aqariSlowBar) window.__aqariSlowBar(true);
+               if (window.__aqariRetryProperties) window.__aqariRetryProperties(false);
+           }
+       } catch (_) {}
+   }
+   })();
 
    // كتابة كاش الجلسة وإشعار تاب البروكر بتتجمّع: كانت بتتكتب بالكامل مع كل إشعار
    // حتى لو الإشعارات جاية ورا بعضها (نسخ JSON كبيرة متكررة بتبطئ الأجهزة الضعيفة).
@@ -915,6 +1080,15 @@ async function initAppListeners() {
    // 💡 دمج السرعة القصوى (Delta Updates) مع التحديث اللحظي للبروكر (BroadcastChannel)
    const propertiesQuery = query(collection(db, 'properties'), where('status', 'in', ['متاح', 'معلق', 'تم الحجز']));
    onSnapshot(propertiesQuery, (snap) => { 
+       /* 2026-12-19: كل سنابشوت بيزوّد الجيل، فالقراءة اللي في الخلفية تعرف إن الستور اتغيّر تحتها. */
+       window.__propsStoreGen = (window.__propsStoreGen || 0) + 1;
+       /* 2026-12-16 (review 4): the recovery that matters most on his backend, which flaps rather than dies.
+          When the channel comes back this listener delivers a SERVER snapshot: the table fills, and without
+          this line the bar would stay up for another 15 or 30 seconds until the ladder's next attempt - or
+          for good if the ladder had already given up - leaving a working table under a bar that says the
+          connection is bad. Only a server snapshot clears: a cached one leaves the bar up, same rule as
+          everywhere else in this build. */
+       if (!(snap && snap.metadata && snap.metadata.fromCache) && typeof window.__aqariSlowClear === 'function') window.__aqariSlowClear();
        let needsRender = false;
        const removedIds = [];
        
@@ -1152,6 +1326,7 @@ async function initAppListeners() {
         } catch (e) {}
         const list = document.getElementById('notifList'); 
         if(list) list.innerHTML = '';
+        window.__notifRaw = [];
         let htmlBuffer = '';
         
         let newNotifsCount = 0;
@@ -1172,7 +1347,14 @@ async function initAppListeners() {
             
             if (target !== 'all') {
                 if (target === 'admin' && window.currentUserRole !== 'admin') return; // لا تظهر إلا للمدير
-                if (target !== 'admin' && target !== myId && target !== myName) return; // لا تظهر إلا للموظف المقصود
+                /* target على شكل perm:canManageHR = الإشعار بيظهر لصاحب الصلاحية بس،
+                   من صلاحيات المستخدم المحمّلة أصلاً في myPermissions، من غير أي قراية زيادة. */
+                else if (String(target).indexOf('perm:') === 0) {
+                    const need = String(target).slice(5);
+                    const perms = window.myPermissions || {};
+                    if (window.currentUserRole !== 'admin' && perms[need] !== true) return;
+                }
+                else if (target !== 'admin' && target !== myId && target !== myName) return; // لا تظهر إلا للموظف المقصود
             }
             
             // حجب الإعدادات الإدارية الصامتة عن السيلز (حتى لو كانت مرسلة للكل)
@@ -1207,6 +1389,7 @@ async function initAppListeners() {
             }
 
             let timeStr = dDoc.data().time ? new Date(dDoc.data().time.toDate()).toLocaleTimeString('ar-EG', {hour: '2-digit', minute:'2-digit'}) : 'الآن';
+            try { window.__notifRaw.push({ id: dDoc.id, msg: msg, timeStr: timeStr, ms: dDoc.data().time ? dDoc.data().time.toDate().getTime() : Date.now() }); } catch (_) {}
 
            // التصميم الجديد: نصوص لليمين، تباين واضح، فواصل نظيفة
            htmlBuffer += `
@@ -1232,10 +1415,13 @@ async function initAppListeners() {
         }
 
         if(list) list.innerHTML = htmlBuffer || '<div class="p-4 text-center text-slate-400 text-xs font-bold italic">لا توجد إشعارات حالياً</div>';
+        /* التحليل بيتنادى هنا مباشرة بعد الكتابة — بدل ما MutationObserver يراقب القايمة
+           ويتحفّز على كل إعادة كتابة. */
+        try { if (typeof window.__aqariParseNotifList === 'function') window.__aqariParseNotifList(); } catch (_) {}
         window.firstLoad = false;
     });
     
-    if (rtdb) onValue(ref(rtdb, 'status'), (snap) => { 
+    (window.__aqariValWrap ? window.__aqariValWrap(onValue, 'rtdb') : onValue)(ref(rtdb, 'status'), (snap) => { 
         window.onlineUsers = snap.val() || {}; 
         if((window.myPermissions?.canManageTeams || window.myPermissions?.canManageUsers || window.myPermissions?.isTeamLeader) && typeof window.renderUnifiedUserList === 'function') window.renderUnifiedUserList(); 
     });
@@ -1310,10 +1496,35 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    /* كل حرف كان بيعمل رسمة كاملة لقايمة الموظفين. نفس فكرة renderTableSearchDebounced:
+       تأخير 300 مللي ثانية، فالاسم المكتوب بيكلّف رسمة واحدة بدل رسمة لكل حرف.
+       ملاحظة: الصندوق اللي في النسخة الحالية اسمه empSearchBoxFullScreen ومكانش عليه أي مستمع،
+       فبنوصّل نفس البحث المؤجل عليه كمان بدل ما يفضل ميت. */
+    const __empSearchFull = document.getElementById('empSearchBoxFullScreen');
+    if (__empSearchFull && !__empSearchFull.dataset.aqDebounced) {
+        __empSearchFull.dataset.aqDebounced = '1';
+        let __empFullTimer = null;
+        __empSearchFull.addEventListener('input', (e) => {
+            const __v = e.target.value;
+            if (__empFullTimer) clearTimeout(__empFullTimer);
+            __empFullTimer = setTimeout(() => {
+                __empFullTimer = null;
+                if (typeof window.renderUnifiedUserList === 'function') window.renderUnifiedUserList(__v);
+                /* نفس الصندوق بيفلتر قايمة الفرق اللي فوق كمان */
+                if (typeof window.renderTeamsManagementList === 'function') window.renderTeamsManagementList();
+            }, 300);
+        });
+    }
     const empSearchBox = document.getElementById('empSearchBox');
     if (empSearchBox) {
+        let __empSearchTimer = null;
         empSearchBox.addEventListener('input', (e) => {
-            if(typeof window.renderUnifiedUserList === 'function') window.renderUnifiedUserList(e.target.value);
+            const __empSearchVal = e.target.value;
+            if (__empSearchTimer) clearTimeout(__empSearchTimer);
+            __empSearchTimer = setTimeout(() => {
+                __empSearchTimer = null;
+                if(typeof window.renderUnifiedUserList === 'function') window.renderUnifiedUserList(__empSearchVal);
+            }, 300);
         });
     }
 });
@@ -1491,7 +1702,6 @@ window.handleRegisterSubmit = async (e) => {
 };
 
 window.logout = () => signOut(auth).then(() => { window.isListenersAttached = false; location.reload(); });
-
 
 /* ---- demo only: one-click sign-in (the demo copy has no signup and no real users) ----
    Fills the demo accounts and adds three buttons under the login form. Nothing else changes. */

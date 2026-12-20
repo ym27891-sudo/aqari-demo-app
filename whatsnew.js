@@ -7,8 +7,28 @@
   if (window.__aqariWhatsNewLoaded) return;
   window.__aqariWhatsNewLoaded = true;
 
-  var RELEASE = '2026-12-04b';
-  var LS_KEY = 'aqari_whatsnew_' + RELEASE;
+  /* الكارت بيظهر مرة واحدة لكل بناء جديد على الجهاز، وبعد كده يفضل مختفي.
+     قبل كده كان فيه ثابت مكتوب بإيد (RELEASE) هو اللي بيحدد المفتاح، وأي نشر ما بيغيّرهوش
+     كان بيسيب الحالة زي ما هي، وأي مسح للتخزين كان بيرجّع الكارت. دلوقتي رقم البناء نفسه
+     هو اللي بيتسجل، والحالة بتتكتب في مكانين (التخزين + كوكي) عشان مسح الكاش ما يرجّعهاش. */
+  /* للعرض بس: تاريخ التحديث اللي بيظهر في الكارت. مفيش أي مفتاح تخزين بيعتمد عليه. */
+  var RELEASE = '2026-12-14a';
+  var LS_KEY = 'aqari_demo1e387::aqari_whatsnew_seen_v3';
+  var CK_NAME = 'aqari_demo1e387::aqari_wn_seen_v3';
+  function buildId() {
+    var b = '';
+    try { b = String(window.__AQARI_BUILD || window.__aqariBuild || '').trim(); } catch (e) { b = ''; }
+    return b || 'unknown';
+  }
+  function readCookie() {
+    try {
+      var m = document.cookie.match(new RegExp('(?:^|; )' + CK_NAME + '=([^;]*)'));
+      return m ? decodeURIComponent(m[1]) : '';
+    } catch (e) { return ''; }
+  }
+  function writeCookie(v) {
+    try { document.cookie = CK_NAME + '=' + encodeURIComponent(v) + '; path=/; max-age=31536000; SameSite=Lax'; } catch (e) { }
+  }
   var MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
   /* ------- التحديثات -------
@@ -16,6 +36,48 @@
      anchor: id الزرار اللي هياخد علامة صغيرة (اختياري)
      anchorNote: الشرح اللي يظهر لما تدوس على العلامة */
   var UPDATES = [
+    {
+      id: 'hr-no-device',
+      title: 'الموظف اللي مالوش كود بصمة',
+      desc: 'بيظهر «مش على جهاز البصمة» بدل ما الشهر كله يتحسب غياب. الأيام مش بتتخصم من حد.',
+      thumb: 'numbers',
+      perm: null
+    },
+    {
+      id: 'hr-day-reads',
+      title: 'شاشة الحضور بقت أخف',
+      desc: 'بقت تقرا يوم واحد بدل الشهر كله، ونفس الأرقام ونفس التعديل.',
+      thumb: 'numbers',
+      perm: null
+    },
+    {
+      id: 'pwa-install',
+      title: 'ثبّت التطبيق على الموبايل والكمبيوتر',
+      desc: 'زرار «تثبيت التطبيق» جوه البرنامج، بيفتح بأيقونته زي أي أبليكيشن.',
+      thumb: 'card',
+      perm: null
+    },
+    {
+      id: 'commissions-unposted',
+      title: 'العمولات بقت تجيب مبيعات كانت ناقصة',
+      desc: 'بيجيب المبيعات المؤكدة اللي لسه ما اترحلتش في الدفاتر كمان.',
+      thumb: 'numbers',
+      perm: 'canManageCommissions'
+    },
+    {
+      id: 'back-no-reload',
+      title: 'الرجوع للقائمة بقى من غير تحميل',
+      desc: 'بترجع زي ما سبتها بالظبط، من غير تحميل من الأول.',
+      thumb: 'msg',
+      perm: null
+    },
+    {
+      id: 'approve-refresh',
+      title: 'قبول وتفعيل بيحدّث القائمة على طول',
+      desc: 'الاسم بيتحدّث في القائمة على طول، من غير ريفريش.',
+      thumb: 'chat',
+      perm: null
+    },
     {
       id: 'assistant-memory',
       title: 'المساعد بيفتكر المحادثة',
@@ -56,13 +118,23 @@
 
   /* ---------- الحالة على الجهاز ---------- */
   function getStore() {
-    try {
-      var o = JSON.parse(localStorage.getItem(LS_KEY) || '{}') || {};
-      return { card: Array.isArray(o.card) ? o.card : [], mark: Array.isArray(o.mark) ? o.mark : [] };
-    } catch (e) { return { card: [], mark: [] }; }
+    var raw = '';
+    try { raw = localStorage.getItem(LS_KEY) || ''; } catch (e) { raw = ''; }
+    if (!raw) { try { raw = sessionStorage.getItem(LS_KEY) || ''; } catch (e) { } }
+    if (!raw) raw = readCookie();
+    var o = {};
+    try { o = JSON.parse(raw || '{}') || {}; } catch (e) { o = {}; }
+    return {
+      build: String(o.build || ''),
+      card: Array.isArray(o.card) ? o.card : [],
+      mark: Array.isArray(o.mark) ? o.mark : []
+    };
   }
   function setStore(s) {
-    try { localStorage.setItem(LS_KEY, JSON.stringify(s)); } catch (e) { }
+    var v = JSON.stringify(s);
+    try { localStorage.setItem(LS_KEY, v); } catch (e) { }
+    try { sessionStorage.setItem(LS_KEY, v); } catch (e) { }
+    writeCookie(v);
   }
   function markSeen(kind, id) {
     var s = getStore();
@@ -81,25 +153,57 @@
     for (var i = 0; i < UPDATES.length; i++) { if (canSee(UPDATES[i])) out.push(UPDATES[i]); }
     return out;
   }
+  /* بصمة التحديث نفسه: id + نسخته. بتتغير بس لما محتوى التحديث يتغير، مش لما رقم البناء يتغير،
+     فأي نشر عادي ما يرجّعش الكارت، وأي تحديث جديد أو معدّل يظهر مرة واحدة. */
+  /* أحدث رقم بناء نعرفه: نسأل version.json بنسخة مكسورة الكاش، لأن الصفحة نفسها ممكن تكون
+     قديمة من كاش GitHub Pages (10 دقايق) ورقم البناء اللي جواها أقدم من الحقيقة. */
+  function pageBuild() {
+    try { return String(window.__AQARI_BUILD || window.__aqariBuild || '').trim() || 'unknown'; } catch (e) { return 'unknown'; }
+  }
+  function curBuild() {
+    var v = '';
+    try { v = String(window.__AQARI_LATEST_BUILD || '').trim(); } catch (e) { v = ''; }
+    return v || pageBuild();
+  }
+  function refreshLatestBuild() {
+    try {
+      fetch('version.json?_t=' + Date.now(), { cache: 'no-store' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) {
+          if (j && j.build) {
+            window.__AQARI_LATEST_BUILD = String(j.build);
+            try { syncCard(); } catch (e) { }
+          }
+        })
+        .catch(function () { });
+    } catch (e) { }
+  }
+  refreshLatestBuild();
+
+  function sigOf(it) {
+    return String(it && it.id) + '@' + String((it && it.v) || 1);
+  }
 
   /* ---------- ستايل ---------- */
   function injectCss() {
     if (document.getElementById('aqariWnCss')) return;
     var css = [
-      '#aqariWnScrim{position:fixed;inset:0;z-index:109990;background:rgba(37,48,59,.24);display:flex;align-items:center;justify-content:center;padding:16px;font-family:inherit;direction:rtl}',
-      '#aqariWnCard{width:100%;max-width:620px;max-height:calc(100vh - 32px);overflow:auto;background:#f1efe9;border:1px solid #d3cfc6;border-radius:18px;box-shadow:0 18px 48px rgba(37,48,59,.16);color:#25303b}',
-      '.awn-strip{height:3px;background:#4f6f8f;opacity:.85}',
-      '.awn-head{display:flex;align-items:flex-start;justify-content:space-between;padding:16px 20px 0}',
+      '#aqariWnScrim{position:fixed;inset:0;z-index:2147483100;background:rgba(37,48,59,.24);display:flex;align-items:center;justify-content:center;padding:calc(16px + var(--awn-top,0px)) 16px 16px;font-family:inherit;direction:rtl;overflow:auto}',
+      '#aqariWnScrim.awn-has-bar{padding-top:calc(16px + var(--awn-top,0px))}',
+      '#aqariWnScrim.awn-has-bar #aqariWnCard{max-height:calc(100vh - 32px - var(--awn-top,0px));max-height:calc(100dvh - 32px - var(--awn-top,0px))}',
+      '#aqariWnCard{width:100%;max-width:620px;max-height:calc(100vh - 32px - var(--awn-top,0px));max-height:calc(100dvh - 32px - var(--awn-top,0px));display:flex;flex-direction:column;overflow:hidden;background:#f1efe9;border:1px solid #d3cfc6;border-radius:18px;box-shadow:0 18px 48px rgba(37,48,59,.16);color:#25303b}',
+      '.awn-strip{flex:0 0 auto;height:3px;background:#4f6f8f;opacity:.85}',
+      '.awn-head{flex:0 0 auto;position:relative;z-index:3;display:flex;align-items:flex-start;justify-content:space-between;padding:16px 20px 10px;background:#f1efe9;border-bottom:1px solid #e2dfd8}',
       '.awn-eyebrow{font-size:10px;font-weight:800;color:#8d8578}',
       '.awn-title{font-size:19px;font-weight:900;color:#3d5a78;margin-top:4px}',
       '.awn-x{flex:0 0 auto;width:28px;height:28px;border-radius:9px;border:1px solid #d3cfc6;background:#e8e5df;color:#6b6357;font-size:16px;font-weight:900;line-height:1;cursor:pointer;font-family:inherit}',
-      '.awn-items{padding:10px 20px 6px}',
+      '.awn-items{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:10px 20px 6px}',
       '.awn-i{display:flex;gap:14px;align-items:center;padding:12px 0;border-top:1px solid #e2dfd8}',
       '.awn-i:first-child{border-top:none}',
       '.awn-tx{flex:1;min-width:0}',
       '.awn-it{font-size:13.5px;font-weight:900;color:#25303b;line-height:1.45}',
       '.awn-id{font-size:11.5px;font-weight:700;color:#5f594e;line-height:1.75;margin-top:3px}',
-      '.awn-foot{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:13px 20px 17px;border-top:1px solid #e2dfd8;background:rgba(232,229,223,.45)}',
+      '.awn-foot{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:18px;padding:13px 20px 17px;padding-bottom:calc(17px + env(safe-area-inset-bottom));border-top:1px solid #e2dfd8;background:#e8e5df;position:relative;z-index:2}',
       '.awn-note{font-size:10px;font-weight:700;color:#8d8578;line-height:1.7;max-width:340px}',
       '.awn-btn{flex:0 0 auto;background:#4f6f8f;border:1px solid #3d5a78;color:#fff;border-radius:10px;padding:10px 26px;font-size:12.5px;font-weight:900;cursor:pointer;font-family:inherit}',
       /* العلامة على الزرار */
@@ -134,15 +238,16 @@
       '.t-card .mini .ml2{width:54%;margin-top:5px}',
       '.t-card .mini .mb{position:absolute;left:8px;bottom:6px;width:26px;height:8px;border-radius:4px;background:#4f6f8f;animation:awnPulse 2.6s infinite}',
       '.t-card .glow{left:9px;bottom:14px;width:6px;height:6px;border-radius:50%;background:#4f6f8f;opacity:.25;animation:awnIn3 2.6s infinite}',
-      '@keyframes awnIn1{0%{opacity:0;transform:translateY(3px)}8%{opacity:1;transform:none}78%{opacity:1}92%{opacity:0}100%{opacity:0}}',
-      '@keyframes awnIn2{0%,14%{opacity:0;transform:translateY(3px)}24%{opacity:1;transform:none}78%{opacity:1}92%{opacity:0}100%{opacity:0}}',
-      '@keyframes awnIn3{0%,34%{opacity:0;transform:translateY(3px)}46%{opacity:1;transform:none}78%{opacity:1}92%{opacity:0}100%{opacity:0}}',
-      '@keyframes awnDraw{0%,44%{stroke-dashoffset:22}66%,86%{stroke-dashoffset:0}100%{stroke-dashoffset:22}}',
+      '@keyframes awnIn1{0%{opacity:.72;transform:translateY(2px)}8%{opacity:1;transform:none}78%{opacity:1}92%{opacity:.72;transform:none}100%{opacity:.72;transform:translateY(2px)}}',
+      '@keyframes awnIn2{0%,14%{opacity:.72;transform:translateY(2px)}24%{opacity:1;transform:none}78%{opacity:1}92%{opacity:.72;transform:none}100%{opacity:.72;transform:translateY(2px)}}',
+      '@keyframes awnIn3{0%,34%{opacity:.72;transform:translateY(2px)}46%{opacity:1;transform:none}78%{opacity:1}92%{opacity:.72;transform:none}100%{opacity:.72;transform:translateY(2px)}}',
+      '@keyframes awnDraw{0%,44%{stroke-dashoffset:0}66%,86%{stroke-dashoffset:0}100%{stroke-dashoffset:0}}',
       '@keyframes awnPulse{0%,16%{background-color:#eef1f4}30%,74%{background-color:#dfe7ee}90%,100%{background-color:#eef1f4}}',
-      '@keyframes awnFade{0%,40%{opacity:0}60%,86%{opacity:1}100%{opacity:0}}',
+      '@keyframes awnFade{0%,40%{opacity:.6}60%,86%{opacity:1}100%{opacity:.6}}',
       /* موبايل */
       '@media (max-width:640px){',
       '#aqariWnScrim{align-items:flex-end;padding:8px}',
+      '#aqariWnScrim.awn-has-bar{padding-bottom:calc(8px + var(--awn-bar,0px))}',
       '.awn-head{padding:12px 14px 0}',
       '.awn-eyebrow{font-size:8.5px}',
       '.awn-title{font-size:15px}',
@@ -173,6 +278,7 @@
       '}',
       /* دارك مود */
       'html.dark #aqariWnCard{background:#1e293b;border-color:#334155;color:#e2e8f0}',
+      'html.dark .awn-head{background:#1e293b;border-bottom-color:#334155}',
       'html.dark .awn-title{color:#c7d5e3}',
       'html.dark .awn-eyebrow,html.dark .awn-note{color:#94a3b8}',
       'html.dark .awn-i{border-top-color:#334155}',
@@ -199,9 +305,11 @@
   }
 
   function dateLabel() {
-    var p = String(RELEASE).split('-');
+    var p = String(RELEASE || '').split('-');
     var m = parseInt(p[1], 10) - 1;
-    return 'تحديث ' + parseInt(p[2], 10) + ' ' + (MONTHS[m] || '') + ' ' + p[0];
+    var d = parseInt(p[2], 10);
+    if (!p[0] || isNaN(m) || isNaN(d)) return 'تحديث جديد';
+    return 'تحديث ' + d + ' ' + (MONTHS[m] || '') + ' ' + p[0];
   }
 
   function thumbHtml(kind) {
@@ -223,6 +331,8 @@
   /* ---------- الكارت ---------- */
   var cardOpen = false;
   var renderedCount = 0;
+  /* اتقفل في الجلسة دي: ما يترجعش يظهر تاني في نفس الفتحة مهما حصل */
+  var dismissedThisLoad = false;
 
   /* لو الصلاحيات وصلت بعد ما الكارت ظهر، بنكبر الكارت بدل ما يفضل ناقص */
   function syncCard() {
@@ -232,25 +342,66 @@
       var sc0 = document.getElementById('aqariWnScrim');
       if (sc0 && sc0.parentNode) sc0.parentNode.removeChild(sc0);
       cardOpen = false;
-      showCard(true);
+      /* مش force: لو الصلاحيات وصلت متأخرة نعرض بس اللي لسه ما اتشافش، مش القايمة كلها */
+      showCard(false);
     } catch (e) { logErr(e); }
   }
 
   function dismissCard(ids) {
-    for (var i = 0; i < ids.length; i++) markSeen('card', ids[i]);
+    /* بنسجل رقم البناء اللي اتشاف مع IDs التحديثات اللي اتقفلت */
+    /* بنعلّم بس التحديثات اللي اتعرّضت فعلاً في الكارت، مش كل اللي صلاحيته بتسمح.
+       عشان أي تحديث جديد يظهر لوحده بعد كده، والقديم ما يترجعش يتعرض. */
+    var s0 = getStore();
+    s0.build = curBuild();
+    for (var i = 0; i < ids.length; i++) {
+      var it = ids[i];
+      var sg = (it && typeof it === 'object') ? sigOf(it) : String(it);
+      var id = (it && typeof it === 'object') ? String(it.id) : String(it);
+      if (s0.card.indexOf(sg) === -1) s0.card.push(sg);
+      if (s0.card.indexOf(id) === -1) s0.card.push(id);
+    }
+    setStore(s0);
+    dismissedThisLoad = true;
     var sc = document.getElementById('aqariWnScrim');
     if (sc && sc.parentNode) sc.parentNode.removeChild(sc);
     cardOpen = false;
   }
 
-  function showCard(force) {
+
+  /* أعلى حد مسموح للكارت: ما يغطيش شريط التحديث ولا رأس جدول ثابت ولا هيدر ثابت.
+     المقاس بيتاخد وقت العرض، فلو الشريط ظهر أو اختفى الكارت بيتظبط معاه. */
+  function topLimit() {
+    var top = 0;
+    try {
+      var cand = document.querySelectorAll('#aqariUpdBar, thead, th, header, [class*="sticky"]');
+      var vh = window.innerHeight || 800;
+      var cap = vh * 0.3;
+      for (var i = 0; i < cand.length; i++) {
+        var el = cand[i];
+        if (!el || el.id === 'aqariWnScrim' || el.id === 'aqariWnTip') continue;
+        var cs;
+        try { cs = window.getComputedStyle(el); } catch (e) { continue; }
+        if (cs.position !== 'sticky' && cs.position !== 'fixed') continue;
+        var r = el.getBoundingClientRect();
+        if (r.height <= 0 || r.height > cap) continue;
+        if (r.top > vh * 0.25) continue;
+        if (r.bottom > top) top = Math.round(r.bottom);
+      }
+    } catch (e) { logErr(e); }
+    return Math.max(0, top);
+  }
+
+  function showCard(force, explicit) {
     if (cardOpen) return;
     if (!document.body) return;
+    /* لو قفله في الفتحة دي، ما يترجعش يظهر لوحده تاني؛ بس زرار «ما الجديد» يفتحه دايماً */
+    if (dismissedThisLoad && !explicit) return;
     var st = getStore();
     var list = [];
     var all = visible();
     for (var i = 0; i < all.length; i++) {
-      if (force || st.card.indexOf(all[i].id) === -1) list.push(all[i]);
+      var sg = sigOf(all[i]);
+      if (force || (st.card.indexOf(sg) === -1 && st.card.indexOf(all[i].id) === -1)) list.push(all[i]);
     }
     if (!list.length) return;
 
@@ -271,16 +422,24 @@
       '<div class="awn-items">' + rows + '</div>' +
       '<div class="awn-foot"><div class="awn-note">بتشوف التحديثات اللي تخص رتبتك بس، وبتظهر مرة واحدة بعد كل تحديث على الجهاز ده.</div>' +
       '<button type="button" class="awn-btn">تمام، فهمت</button></div></div>';
-    document.body.appendChild(scrim);
-    cardOpen = true;
-    renderedCount = list.length;
-
-    var ids = [];
-    for (var k = 0; k < list.length; k++) ids.push(list[k].id);
-    var close = function () { dismissCard(ids); };
+    /* لو شريط "يوجد تحديث جديد" ظاهر تحت الشاشة، الكارت بيقف فوقه:
+       الشريط أعلى z-index من الكارت وكان بياخد الضغط على زرار الإغلاق. */
+    var updBar = document.getElementById('aqariUpdBar');
+    if (updBar) {
+      var barH = Math.round(updBar.getBoundingClientRect().height) || 0;
+      if (barH > 0) { scrim.style.setProperty('--awn-bar', barH + 'px'); scrim.className = 'awn-has-bar'; }
+    }
+    /* المساحة المحجوزة فوق الكارت: شريط التحديث + أي رأس ثابت في أعلى الصفحة */
+    scrim.style.setProperty('--awn-top', topLimit() + 'px');
+    var close = function () { dismissCard(list); };
+    /* الأزرار بتتوصّل قبل ما الكارت يدخل الصفحة: لو حصل أي استثناء بعد الإضافة
+       الكارت كان بيفضل على الشاشة من غير أي وسيلة إغلاق. */
     scrim.querySelector('.awn-x').onclick = close;
     scrim.querySelector('.awn-btn').onclick = close;
     scrim.addEventListener('click', function (ev) { if (ev.target === scrim) close(); });
+    document.body.appendChild(scrim);
+    cardOpen = true;
+    renderedCount = list.length;
     document.addEventListener('keydown', function onEsc(ev) {
       if (ev.key === 'Escape' || ev.keyCode === 27) { document.removeEventListener('keydown', onEsc); close(); }
     });
@@ -451,9 +610,9 @@
 
   /* واجهة بسيطة لإعادة العرض أو التصفير (اختياري) */
   window.aqariWhatsNew = {
-    show: function () { try { showCard(true); } catch (e) { logErr(e); } },
+    show: function () { try { showCard(true, true); } catch (e) { logErr(e); } },
     hide: function () { var sc = document.getElementById('aqariWnScrim'); if (sc && sc.parentNode) sc.parentNode.removeChild(sc); cardOpen = false; },
-    reset: function () { try { localStorage.removeItem(LS_KEY); } catch (e) { } },
+    reset: function () { try { localStorage.removeItem(LS_KEY); } catch (e) { } try { sessionStorage.removeItem(LS_KEY); } catch (e) { } writeCookie(''); },
     items: UPDATES,
     visible: visible
   };

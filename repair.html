@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>إصلاح بيانات المتصفح</title>
+<style>
+ body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f1efe9;color:#25303b;font-family:Cairo,Arial,sans-serif;direction:rtl}
+ .box{max-width:460px;margin:16px;padding:20px;background:#fff;border:1px solid #d3cfc6;border-radius:12px;text-align:center;line-height:1.8}
+ h1{font-size:16px;margin:0 0 8px}
+ p{font-size:13px;margin:6px 0;color:#3d4a55}
+ .small{font-size:11px;color:#6b7680;direction:ltr;text-align:left;word-break:break-word;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>إصلاح بيانات المتصفح</h1>
+  <p id="msg">جاري الإصلاح…</p>
+  <p class="small" id="detail"></p>
+</div>
+<script>
+/* 2026-12-16  repair.html
+   Standalone purge page. It exists because the repair cannot run from index.html: Firestore keeps its
+   IndexedDB connection open for the life of the app page, and indexedDB.deleteDatabase fires `blocked`
+   while any connection is open - so on a page that renders, the delete never happens. This page loads
+   no app module and opens no database except to count and then delete it.
+   It signs the user out: firebaseLocalStorageDb is where Firebase keeps the session. */
+(function () {
+  var msgEl = document.getElementById('msg');
+  var detEl = document.getElementById('detail');
+  var LOG_KEY = 'aqari_boot_log_v1';
+  function say(t) { try { msgEl.textContent = t; } catch (e) {} }
+  function log(kind, m, extra) {
+    try {
+      var a = []; try { a = JSON.parse(localStorage.getItem(LOG_KEY) || '[]') || []; } catch (e) { a = []; }
+      a.push({ t: new Date().toISOString(), kind: String(kind).slice(0, 40), page: 'repair.html', build: '', step: 'repair', msg: String(m || '').slice(0, 300), extra: extra || null, sent: false });
+      localStorage.setItem(LOG_KEY, JSON.stringify(a.slice(-30)));
+    } catch (e) {}
+  }
+  function delDb(name) {
+    return new Promise(function (res) {
+      var done = false, t = setTimeout(function () { if (!done) { done = true; res('pending'); } }, 4000);
+      var r;
+      try { r = indexedDB.deleteDatabase(name); } catch (e) { clearTimeout(t); return res('error'); }
+      r.onsuccess = function () { if (!done) { done = true; clearTimeout(t); res('deleted'); } };
+      r.onerror = function () { if (!done) { done = true; clearTimeout(t); res('error'); } };
+      r.onblocked = function () { if (!done) { done = true; clearTimeout(t); res('blocked'); } };
+    });
+  }
+  function inventory(cap) {
+    cap = cap || 4000;
+    return new Promise(function (resolve) {
+      var out = [];
+      var go = function (names) {
+        var i = 0;
+        var next = function () {
+          if (i >= names.length) return resolve(out);
+          var name = names[i++], settled = false, t0 = Date.now();
+          var finish = function (row) { if (settled) return; settled = true; out.push(row); next(); };
+          var t = setTimeout(function () { finish({ name: name, records: null, note: 'open timeout' }); }, 3000);
+          try {
+            var req = indexedDB.open(name);
+            req.onerror = function () { clearTimeout(t); finish({ name: name, records: null, error: true }); };
+            req.onblocked = function () { clearTimeout(t); finish({ name: name, records: null, blocked: true }); };
+            req.onsuccess = function () {
+              var db = req.result, stores = Array.prototype.slice.call(db.objectStoreNames || []);
+              if (!stores.length) { clearTimeout(t); db.close(); return finish({ name: name, stores: 0, records: 0 }); }
+              var total = 0, left = stores.length;
+              stores.forEach(function (s) {
+                try {
+                  var c = db.transaction(s, 'readonly').objectStore(s).count();
+                  c.onsuccess = function () { total += (c.result || 0); if (--left === 0) { clearTimeout(t); db.close(); finish({ name: name, stores: stores.length, records: total, capped: total > cap, ms: Date.now() - t0 }); } };
+                  c.onerror = function () { if (--left === 0) { clearTimeout(t); db.close(); finish({ name: name, stores: stores.length, records: total, partial: true }); } };
+                } catch (e) { if (--left === 0) { clearTimeout(t); db.close(); finish({ name: name, stores: stores.length, records: total, partial: true }); } }
+              });
+            };
+          } catch (e) { clearTimeout(t); finish({ name: name, records: null, error: true }); }
+        };
+        next();
+      };
+      try {
+        if (indexedDB.databases) indexedDB.databases().then(function (l) { go((l || []).map(function (d) { return d && d.name; }).filter(function (n) { return n && (/^firestore/i.test(n) || /^firebase/i.test(n)); })); }).catch(function () { resolve([]); });
+        else resolve([]);
+      } catch (e) { resolve([]); }
+    });
+  }
+
+  (async function () {
+    log('REPAIR_START', 'إصلاح بيانات المتصفح من صفحة مستقلة');
+    if (navigator.onLine === false) {
+      log('REPAIR_REFUSED_OFFLINE', 'الإصلاح اتوقف: مفيش نت');
+      say('النت واقف دلوقتي. الإصلاح بيمسح نسخة البيانات المحلية، ولو فيه حاجة لسه ما اترفعتش هتضيع. وصّل النت وافتح الرابط تاني.');
+      return;
+    }
+    /* One tap, because this is destructive and a stray open of a link must not wipe a device. It names
+       both consequences: the sign-out and the dropped local copy. */
+    var go = false;   /* fails closed: a page whose whole job is destroying data must not proceed on an error */
+    try { go = confirm('الإصلاح هيمسح البيانات المحفوظة على الجهاز ده ويسجّلك خروج (هتدخل بحسابك تاني). بيانات السيرفر ما بتتأثرش.\n\nلو كنت عدّلت حاجة والنت كان واقف، اعمل التعديل تاني بعد ما يفتح. تكمل؟'); } catch (e) { go = false; }
+    if (!go) { say('اتلغى. مفيش حاجة اتغيرت.'); log('REPAIR_CANCELLED', 'المستخدم لغى الإصلاح'); return; }
+    say('بنعدّ التخزين المحلي…');
+    var inv = [];
+    try { inv = await inventory(4000); } catch (e) {}
+    var total = 0; inv.forEach(function (r) { total += (r.records || 0); });
+    if (inv.length) log('REPAIR_IDB_INVENTORY', 'قبل الحذف: ' + inv.length + ' قاعدة، ' + total + ' سجل — ' + inv.map(function (r) { return (r.name || '?') + '=' + (r.records == null ? '?' : r.records) + (r.capped ? '(فوق السقف)' : ''); }).join(' | '), inv);
+    try { detEl.textContent = inv.map(function (r) { return (r.name || '?') + ' = ' + (r.records == null ? '?' : r.records); }).join('  ·  '); } catch (e) {}
+
+    say('بنمسح كاش التطبيق…');
+    var cachesCleared = 0;
+    try { if (window.caches && caches.keys) { var ck = await caches.keys(); for (var i = 0; i < ck.length; i++) { try { if (await caches.delete(ck[i])) cachesCleared++; } catch (e) {} } } } catch (e) {}
+    try { if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) { var rs = await navigator.serviceWorker.getRegistrations(); for (var j = 0; j < rs.length; j++) { try { await rs[j].unregister(); } catch (e) {} } } } catch (e) {}
+    log('REPAIR_CACHES_CLEARED', 'كاش التطبيق: ' + cachesCleared + ' مخزن، وإلغاء تسجيل الـservice worker');
+
+    say('بنمسح قاعدة البيانات المحلية…');
+    var names = ['firebaseLocalStorageDb', 'firebase-heartbeat-database'];
+    try { if (indexedDB.databases) { var all = await indexedDB.databases(); (all || []).forEach(function (d) { if (d && d.name && (d.name.indexOf('firebase') === 0 || d.name.indexOf('firestore') === 0) && names.indexOf(d.name) === -1) names.push(d.name); }); } } catch (e) {}
+    var blocked = '';
+    for (var k = 0; k < names.length; k++) {
+      var r = await delDb(names[k]);
+      if ((r === 'blocked' || r === 'pending') && !blocked) blocked = names[k];
+    }
+    if (blocked) {
+      log('IDB_DELETE_BLOCKED', 'الحذف معلّق: ' + blocked);
+      say('فيه تاب أو نافذة تانية من الموقع مفتوحة وبتمنع المسح. اقفل كل تابات الموقع (ما عدا دي) واضغط تحديث على الصفحة دي.');
+      return;
+    }
+    log('REPAIR_IDB_DELETED', 'اتمسحت ' + names.length + ' قاعدة محلية');
+
+    say('بنمسح المفاتيح القديمة…');
+    var removed = 0;
+    try {
+      Object.keys(localStorage).forEach(function (key) {
+        if (key === LOG_KEY) return;
+        if (key.indexOf('aqari') === 0 || key.indexOf('realstate') === 0 || key.indexOf('firebase') === 0) { try { localStorage.removeItem(key); removed++; } catch (e) {} }
+      });
+      Object.keys(sessionStorage).forEach(function (key) {
+        if (key.indexOf('aqari') === 0 || key.indexOf('realstate') === 0 || key.indexOf('firebase') === 0) { try { sessionStorage.removeItem(key); } catch (e) {} }
+      });
+    } catch (e) {}
+    log('REPAIR_LS_CLEARED', 'اتمسح ' + removed + ' مفتاح محلي');
+    say('تم الإصلاح. جاري فتح البرنامج من جديد…');
+    log('REPAIR_DONE', 'تم الإصلاح، جاري إعادة التوجيه للبرنامج');
+    setTimeout(function () { try { location.replace('index.html?fixed=' + Date.now()); } catch (e) { location.href = 'index.html'; } }, 900);
+  })();
+})();
+</script>
+</body>
+</html>

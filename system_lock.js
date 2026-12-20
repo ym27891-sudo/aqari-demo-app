@@ -3,7 +3,8 @@
 // الأدمن وحساب الصيانة مش بيتقفلوا. أي دور تاني بيشوف شاشة "النظام مقفول مؤقتاً" ومش بيكمل للبرنامج.
 // ملاحظة: القفل من الشاشة (client-side). قواعد Firebase مش بتتغير هنا، فالمنع الفعلي للسيرفر مش جزء من النسخة دي.
 import { db, auth } from './firebase-config.js';
-import { doc, getDoc, getDocFromServer, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { doc, getDoc, getDocFromServer, onSnapshot as __rawOnSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+const onSnapshot = (window.__aqariSnapWrap ? window.__aqariSnapWrap(__rawOnSnapshot, "system_lock") : __rawOnSnapshot);
 import { signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
 const OVERLAY_ID = 'systemLockScreen';
@@ -65,7 +66,7 @@ export function showLockScreen(info) {
     '<p style="font-size:15px;color:#3c4356;line-height:1.9;margin:0 0 8px">الإدارة قفلت النظام شوية. كل البيانات محفوظة زي ما هي، ومفيش حاجة اتغيرت أو اتمسحت.</p>' +
     '<p style="font-size:14px;color:#6b6f7a;line-height:1.9;margin:0">جرّب تدخل تاني بعد شوية، أو كلّم الإدارة لو محتاج تشتغل دلوقتي.</p>' +
     (info.note ? '<div style="margin-top:16px;background:#fbf0d9;border:1px solid #e6c97a;color:#5a4a1a;border-radius:12px;padding:10px 14px;font-size:13.5px;line-height:1.8;text-align:start"><b>السبب:</b> ' + esc(info.note) + '</div>' : '') +
-    '<div style="font-size:12px;color:#8d897f;margin-top:18px">' + (info.by ? 'اتقفل بواسطة ' + esc(info.by) : 'اتقفل من الإدارة') + (info.at ? ' · ' + esc(formatLockTime(info.at)) : '') + '</div>' +
+    '<div style="font-size:12px;color:#8d897f;margin-top:18px">' + 'اتقفل بواسطة الإدارة' + (info.at ? ' · ' + esc(formatLockTime(info.at)) : '') + '</div>' +
     '<div style="display:flex;gap:10px;justify-content:center;margin-top:20px;flex-wrap:wrap">' +
       '<button id="slRetry" style="border:0;border-radius:10px;background:#1e2a44;color:#fff;font:800 14px Cairo,system-ui;padding:10px 20px;cursor:pointer">جرّب تاني</button>' +
       '<button id="slOut" style="border:1px solid #d3cfc6;border-radius:10px;background:#fff;color:#1e2a44;font:800 14px Cairo,system-ui;padding:10px 20px;cursor:pointer">تسجيل خروج</button>' +

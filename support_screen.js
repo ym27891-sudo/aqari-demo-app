@@ -1,6 +1,7 @@
 // لوحة تحكم الصيانة: مفاتيح المميزات + سجل الأخطاء الفنية. مفيش listener على المستخدمين أو الأقساط أو العملاء.
 import { db, auth } from './firebase-config.js';
-import { collection, getDocs, getDocFromServer, getDocsFromServer, setDoc, query, orderBy, limit, doc, onSnapshot, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { collection, getDocs, getDocFromServer, getDocsFromServer, setDoc, query, orderBy, limit, doc, onSnapshot as __rawOnSnapshot, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+const onSnapshot = (window.__aqariSnapWrap ? window.__aqariSnapWrap(__rawOnSnapshot, "support_screen") : __rawOnSnapshot);
 import { signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -133,7 +134,6 @@ window.showSupportScreen = async (user, opts) => {
     const lockPane = document.getElementById('spLock'); if (lockPane) lockPane.style.display = b.dataset.t === 'lock' ? '' : 'none';
     if (b.dataset.t === 'lock' && !lockLoaded) { lockLoaded = true; loadLock(); }
   });
-  if (adminMode) { const t0 = box.querySelector('.sp-tab[data-t="err"]'); if (t0) t0.click(); }
 
   // المميزات: قراءة واحدة لوثيقة settings/companyConfig، والحفظ كتابة واحدة لمفتاح features بس
   const cfgRef = doc(db, 'settings', 'companyConfig');
