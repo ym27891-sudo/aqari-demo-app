@@ -378,8 +378,14 @@ const __handleAuthState = async (user) => {
             const nameModal = document.getElementById('nameSetupModal');
             if(nameModal) nameModal.style.display = 'flex';
         }
-        set(ref(rtdb, 'status/' + user.uid), { email: user.email || user.phoneNumber || 'unknown', online: true });
-        onDisconnect(ref(rtdb, 'status/' + user.uid)).remove();
+        /* النسخة التجريبية مالهاش Realtime Database (rtdb = null): ref(null) كان بيرمي
+           "Cannot read properties of null (reading '_checkNotDeleted')" جوه مسار الدخول،
+           والمسار كله كان بيتقفل ويسجل AUTH_HANDLER_FAILED في سجل الإقلاع. الحضور اللحظي
+           مش موجود في الديمو أصلاً، فبنتخطاه بدل ما نقع. */
+        if (rtdb) {
+            set(ref(rtdb, 'status/' + user.uid), { email: user.email || user.phoneNumber || 'unknown', online: true });
+            onDisconnect(ref(rtdb, 'status/' + user.uid)).remove();
+        }
         
         const loginSec = document.getElementById('loginSection');
         if(loginSec) {
@@ -1421,7 +1427,7 @@ async function initAppListeners() {
         window.firstLoad = false;
     });
     
-    (window.__aqariValWrap ? window.__aqariValWrap(onValue, 'rtdb') : onValue)(ref(rtdb, 'status'), (snap) => { 
+    if (rtdb) (window.__aqariValWrap ? window.__aqariValWrap(onValue, 'rtdb') : onValue)(ref(rtdb, 'status'), (snap) => { 
         window.onlineUsers = snap.val() || {}; 
         if((window.myPermissions?.canManageTeams || window.myPermissions?.canManageUsers || window.myPermissions?.isTeamLeader) && typeof window.renderUnifiedUserList === 'function') window.renderUnifiedUserList(); 
     });

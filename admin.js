@@ -2197,6 +2197,7 @@ window.kickUser = async (uid) => {
     try {
         const { ref, remove } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-database.js");
         const { rtdb } = await import('./firebase-config.js');
+        if (!rtdb) return false; /* الديمو مالهوش Realtime Database: مفيش حالة لحظية تتشال */
         await remove(ref(rtdb, 'status/' + uid));
         return true;
     } catch(e) { return false; }
