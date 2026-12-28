@@ -1780,7 +1780,7 @@ function renderCampaignTablesAndPie() {
         <tr class="row-darkgray">
             <td>Total Lead (Answer + No Answer)</td>
             <td id="c_total_lead" class="eng-num text-base">${formatMoney(totalLead)}</td>
-            <td>100%</td>
+            <td>${totalLead > 0 ? '100%' : '—'}</td>
         </tr>
     `;
 
@@ -2347,7 +2347,7 @@ window.exportOpsExcel = () => {
             ["Visit's", c.visits, calcPct(c.visits, totalLead)],
             ['Reservation', c.reservation, calcPct(c.reservation, c.visits)],
             ['Done Deal', c.doneDeal, calcPct(c.doneDeal, c.visits)],
-            ['Total Lead', totalLead, '100%'],
+            ['Total Lead', totalLead, totalLead > 0 ? '100%' : '—'],
             [],
             ['Financial & ROI Summary', 'Value'],
             ['Total Cost Campaign', c.totalCost],
