@@ -1713,7 +1713,7 @@ window.logout = () => signOut(auth).then(() => { window.isListenersAttached = fa
    Fills the demo accounts and adds three buttons under the login form. Nothing else changes. */
 (function () {
     var PASS = 'AqariDemo2026';
-    var ROLES = [['demo@aqari.app', 'ادخل كمدير'], ['hazem.demo@aqari.app', 'ادخل كمحاسب'], ['ahmed.demo@aqari.app', 'ادخل كمبيعات']];
+    var ROLES = [['demo.admin@aqari.app', 'ادخل كأدمن'], ['demo.manager@aqari.app', 'ادخل كمدير'], ['demo.accountant@aqari.app', 'ادخل كمحاسب'], ['demo.employee@aqari.app', 'ادخل كمبيعات']];
     function setv(el, v) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
     function prefill() {
         var e = document.getElementById('loginEmail'), p = document.getElementById('loginPass');
