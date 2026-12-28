@@ -446,8 +446,13 @@ ${sel.map(staticSale).join('')}
 ${noteRows ? `<h3>ملاحظات</h3><table><tr><th>الوحدة</th><th>الشخص</th><th>الوظيفة</th><th>الملاحظة</th></tr>${noteRows}</table>` : ''}
 <div class="sig"><div>مدير القطاع التجاري</div><div>مدير الحسابات</div><div>إدارة العمليات</div><div>رئيس مجلس الإدارة</div></div></div></body></html>`;
   ui.printHtml = html;
-  const f = document.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0;'; document.body.appendChild(f);
-  f.srcdoc = html; f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) {} setTimeout(() => f.remove(), 3000); };
+  /* الإطار كان بعرض وطول صفر، وبعض المتصفحات تطبع صفحة فاضية في الحالة دي.
+     بنخليه بحجم حقيقي بعيد بره الشاشة، وبنربط onload قبل ما نحط المحتوى. */
+  const f = document.createElement('iframe');
+  f.style.cssText = 'position:fixed;right:-10000px;top:0;width:1024px;height:768px;border:0;';
+  document.body.appendChild(f);
+  f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) {} setTimeout(() => f.remove(), 30000); };
+  f.srcdoc = html;
 }
 
 // Top "طباعة / PDF" button of the Operations page: on the commissions tab it prints the ticked sales; on other tabs it keeps the normal page print.
