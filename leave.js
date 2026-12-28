@@ -147,7 +147,7 @@ function requestForm(e) {
   return '<div class="card panel" style="margin-bottom:12px"><h3>طلب إجازة جديد</h3>'
     + '<div class="lvrow">'
     + '<div class="fld"><label for="lv_type">النوع</label><select id="lv_type" onchange="leaveCalc()"><option value="annual">سنوي</option><option value="sick">مرضي</option><option value="unpaid">بدون أجر</option></select></div>'
-    + '<div class="fld"><label for="lv_from">من</label><input type="date" id="lv_from" value="' + todayStr() + '" onchange="leaveCalc()"></div>'
+    + '<div class="fld"><label for="lv_from">من</label><input type="date" id="lv_from" value="" onchange="leaveCalc()"></div>'
     + '<div class="fld"><label for="lv_to">إلى</label><input type="date" id="lv_to" value="' + todayStr() + '" onchange="leaveCalc()"></div>'
     + '</div>'
     + '<div class="res" id="lv_info"></div>'
