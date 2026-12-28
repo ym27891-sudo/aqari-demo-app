@@ -745,11 +745,18 @@ function getTeamMembersList(teamId) {
     });
 }
 
+/* عدّاد التيمات في الهيدر بيبدأ من نص ثابت في الصفحة، فكان بيلمع قبل الداتا.
+   بنفضيه أول ما الملف يشتغل، والرندر بيكتبه بعد ما التيمات توصل. */
+try {
+    const __badge0 = document.getElementById('opsTeamsCountBadge');
+    if (__badge0) __badge0.innerText = '';
+} catch (_) {}
 function renderTeamsButtons() {
     const container = document.getElementById('opsTeamsContainer');
     const badge = document.getElementById('opsTeamsCountBadge');
     if (!container) return;
-    if (badge) badge.innerText = `${state.teams.length} تيم`;
+    /* البادج كان بيعد التيمات بس والأزرار أكتر منه. بقى يقول اللي معروض فعلاً. */
+    if (badge) badge.innerText = state.teams.length ? `${state.teams.length} تيمات + عرض الكل + بدون تيم` : '';
 
     let html = `
         <button type="button" onclick="window.selectOpsTeam('ALL')" class="ops-chip ${state.selectedTeamId === 'ALL' ? 'is-on' : ''}">
